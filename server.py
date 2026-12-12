@@ -33,6 +33,12 @@ STARTED_AT = time.time()
 
 # ---------------------------------------------------------------- banco
 def db():
+    # Garante a pasta do banco (volume recém-montado pode vir vazio; caminho novo em PaaS)
+    _db_dir = os.path.dirname(os.path.abspath(DB_PATH))
+    try:
+        os.makedirs(_db_dir, exist_ok=True)
+    except Exception:
+        pass
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = OFF")

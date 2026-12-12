@@ -10,7 +10,9 @@ ENV PYTHONUNBUFFERED=1 \
     DATABASE_PATH=/data/database.db
 
 RUN mkdir -p /data && useradd -m appuser && chown -R appuser:appuser /app /data
-USER appuser
+# Sem "USER appuser": no Railway o volume montado em /data pertence ao root,
+# e o app (usuário appuser) não conseguia criar o database.db (unable to open).
+# Rodando como root no container, SQLite escreve no volume normalmente.
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
