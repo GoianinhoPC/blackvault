@@ -100,7 +100,8 @@ CREATE TABLE IF NOT EXISTS orders(
   pix_confirmed INTEGER NOT NULL DEFAULT 0,
   balance_used INTEGER NOT NULL DEFAULT 0, delivery_note TEXT DEFAULT '', admin_note TEXT DEFAULT '',
   shipping_cents INTEGER NOT NULL DEFAULT 0, shipping_method TEXT DEFAULT '', shipping_address TEXT DEFAULT '',
-  tracking_code TEXT DEFAULT '',
+  tracking_code TEXT DEFAULT '', pix_at TEXT DEFAULT '', paid_at TEXT DEFAULT '',
+  shipped_at TEXT DEFAULT '', delivered_at TEXT DEFAULT '',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS order_items(
   id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, product_id INTEGER DEFAULT 0,
@@ -165,9 +166,9 @@ CREATE TABLE IF NOT EXISTS blocked_ips(
 """
 
 DEFAULT_SETTINGS = {
-    "store_name": "BLACKVAULT PARTS", "tagline": "Peças para moto e carro com entrega rápida",
+    "store_name": "BLACKVAULT PARTS", "tagline": "Peças de carro, moto, som e multimídia com envio rápido",
     "hero_title": "Peças pro seu carro e sua moto. No Pix, sem enrolação.",
-    "hero_sub": "Autopeças e peças de moto originais e paralelas com garantia: ache pelo seu veículo, pague no Pix e receba em casa.",
+    "hero_sub": "Autopeças, peças de moto, som e multimídia originais e paralelas com garantia. Pague no Pix e receba em casa.",
     "announcement_text": "Frete grátis em pedidos acima de R$ 299 • Pix manual com confirmação em minutos",
     "announcement_on": "1", "maintenance_on": "0", "store_open": "1",
     "registrations_open": "1", "coupons_enabled": "1", "reviews_enabled": "1", "forum_enabled": "1",
@@ -178,7 +179,7 @@ DEFAULT_SETTINGS = {
     "footer_text": "© BLACKVAULT — Todos os direitos reservados. Loja demonstrativa em servidor local.",
     "seo_title": "BLACKVAULT PARTS — Peças para Moto e Carro",
     "seo_desc": "Autopeças e peças de moto com garantia: freios, suspensão, motor, elétrica e mais. Pague no Pix e receba em casa.",
-    "accent_color": "violet", "low_stock_threshold": "3", "min_checkout_cents": "0",
+    "accent_color": "amber", "low_stock_threshold": "3", "min_checkout_cents": "0",
     "pay_pix_enabled": "1", "pay_card_enabled": "0", "pay_boleto_enabled": "0", "pay_balance_enabled": "0",
     "sec_rate_enabled": "1", "sec_rate_per_min": "120",
     "sec_login_max_attempts": "5", "sec_login_window_min": "10",
@@ -310,7 +311,9 @@ def init_db():
             conn.execute(f"ALTER TABLE products ADD COLUMN {_col} {_decl}")
     ocols = [r[1] for r in conn.execute("PRAGMA table_info(orders)").fetchall()]
     for _col, _decl in [("shipping_cents", "INTEGER NOT NULL DEFAULT 0"), ("shipping_method", "TEXT DEFAULT ''"),
-                        ("shipping_address", "TEXT DEFAULT ''"), ("tracking_code", "TEXT DEFAULT ''")]:
+                        ("shipping_address", "TEXT DEFAULT ''"), ("tracking_code", "TEXT DEFAULT ''"),
+                        ("pix_at", "TEXT DEFAULT ''"), ("paid_at", "TEXT DEFAULT ''"),
+                        ("shipped_at", "TEXT DEFAULT ''"), ("delivered_at", "TEXT DEFAULT ''")]:
         if _col not in ocols:
             conn.execute(f"ALTER TABLE orders ADD COLUMN {_col} {_decl}")
     scols = [r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()]
@@ -492,6 +495,10 @@ def serialize_order(conn, o, include_codes_for_admin=False):
         "shipping_cents": int(o["shipping_cents"] or 0) if "shipping_cents" in o.keys() else 0,
         "shipping_method": (o["shipping_method"] or "") if "shipping_method" in o.keys() else "",
         "tracking_code": (o["tracking_code"] or "") if "tracking_code" in o.keys() else "",
+        "pix_at": (o["pix_at"] or "") if "pix_at" in o.keys() else "",
+        "paid_at": (o["paid_at"] or "") if "paid_at" in o.keys() else "",
+        "shipped_at": (o["shipped_at"] or "") if "shipped_at" in o.keys() else "",
+        "delivered_at": (o["delivered_at"] or "") if "delivered_at" in o.keys() else "",
         "address": _parse_addr(o["shipping_address"]) if "shipping_address" in o.keys() else None,
         "created_at": o["created_at"], "updated_at": o["updated_at"], "items": out_items,
     }
@@ -591,8 +598,8 @@ def process_delivery(conn, order):
             conn.execute("UPDATE order_items SET manual_consumed=1, delivered_text='Entrega assistida pela equipe' WHERE id=?", (it["id"],))
     order2 = conn.execute("SELECT * FROM orders WHERE id=?", (order["id"],)).fetchone()
     if all_done and not has_physical:
-        conn.execute("UPDATE orders SET status='delivered', delivery_note='Produtos entregues', updated_at=? WHERE id=?",
-                     (now_iso(), order["id"]))
+        conn.execute("UPDATE orders SET status='delivered', delivered_at=?, delivery_note='Produtos entregues', updated_at=? WHERE id=?",
+                     (now_iso(), now_iso(), order["id"]))
         notify(conn, order2["user_id"], "✅ Pagamento aprovado — pedido liberado!",
                f"Pagamento do pedido {order2['code']} aprovado! Seu produto já está liberado: baixe pelo link e confira sua key em Meus pedidos.")
     else:
@@ -1937,8 +1944,9 @@ class Handler(server.BaseHTTPRequestHandler):
                     # Pix MANUAL: cliente só informa que pagou; quem confirma é o admin (painel)
                     conn.execute(
                         "UPDATE orders SET payment_method='pix', pix_confirmed=1, status='pending', "
+                        "pix_at=CASE WHEN pix_at='' THEN ? ELSE pix_at END, "
                         "delivery_note='Cliente informou o pagamento Pix — aguardando confirmação do admin', updated_at=? WHERE id=?",
-                        (now_iso(), o["id"]))
+                        (now_iso(), now_iso(), o["id"]))
                     conn.commit()
                     o = conn.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
                     pix = {"key": get_settings(conn).get("pix_key", ""), "code": "PIX-" + o["code"]}
@@ -2284,8 +2292,8 @@ class Handler(server.BaseHTTPRequestHandler):
                     conn.execute("UPDATE coupons SET used_count = used_count + 1 WHERE code=? AND active=1 AND (max_uses=0 OR used_count<max_uses)", (o["coupon_code"],))
                     conn.execute("UPDATE orders SET coupon_counted=1 WHERE id=?", (o["id"],))
                 conn.execute(
-                    "UPDATE orders SET status='paid', pix_confirmed=1, delivery_note='', admin_note=?, updated_at=? WHERE id=?",
-                    (str(data.get("admin_note") or o["admin_note"]), now_iso(), oid))
+                    "UPDATE orders SET status='paid', pix_confirmed=1, paid_at=?, delivery_note='', admin_note=?, updated_at=? WHERE id=?",
+                    (now_iso(), str(data.get("admin_note") or o["admin_note"]), now_iso(), oid))
                 audit(conn, admin["id"], "order_confirm_pix", f"pedido={o['code']}")
                 conn.commit()
                 o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
@@ -2302,8 +2310,8 @@ class Handler(server.BaseHTTPRequestHandler):
                 if not tracking:
                     self.error(400, "Informe o código de rastreio.")
                     return
-                conn.execute("UPDATE orders SET status='shipped', tracking_code=?, delivery_note=?, updated_at=? WHERE id=?",
-                             (tracking[:80], f"Enviado — rastreio {tracking[:80]}", now_iso(), oid))
+                conn.execute("UPDATE orders SET status='shipped', tracking_code=?, shipped_at=?, delivery_note=?, updated_at=? WHERE id=?",
+                             (tracking[:80], now_iso(), f"Enviado — rastreio {tracking[:80]}", now_iso(), oid))
                 notify(conn, o["user_id"], "🚚 Pedido enviado!",
                        f"Seu pedido {o['code']} foi enviado! Rastreio: {tracking[:80]}. Acompanhe em Meus pedidos.")
                 audit(conn, admin["id"], "order_ship", f"pedido={o['code']} rastreio={tracking[:40]}")
@@ -2315,8 +2323,8 @@ class Handler(server.BaseHTTPRequestHandler):
                 if o["status"] not in ("paid", "shipped"):
                     self.error(400, "Pedido precisa estar pago/enviado.")
                     return
-                conn.execute("UPDATE orders SET status='delivered', delivery_note='Pedido entregue', updated_at=? WHERE id=?",
-                             (now_iso(), oid))
+                conn.execute("UPDATE orders SET status='delivered', delivered_at=?, delivery_note='Pedido entregue', updated_at=? WHERE id=?",
+                             (now_iso(), now_iso(), oid))
                 notify(conn, o["user_id"], "✅ Pedido entregue!",
                        f"Seu pedido {o['code']} foi marcado como entregue. Obrigado pela compra!")
                 audit(conn, admin["id"], "order_mark_delivered", f"pedido={o['code']}")
@@ -2354,6 +2362,10 @@ class Handler(server.BaseHTTPRequestHandler):
                 release_order_assets(conn, o)
             conn.execute("UPDATE orders SET status=?, admin_note=?, updated_at=? WHERE id=?",
                          (new_status, str(data.get("admin_note") if "admin_note" in data else o["admin_note"]), now_iso(), oid))
+            _stamp = {"paid": "paid_at", "shipped": "shipped_at", "delivered": "delivered_at"}.get(new_status)
+            if _stamp:
+                conn.execute(f"UPDATE orders SET {_stamp}=CASE WHEN {_stamp}='' THEN ? ELSE {_stamp} END WHERE id=?",
+                             (now_iso(), oid))
             audit(conn, admin["id"], "order_status", f"pedido={o['code']} -> {new_status}")
             conn.commit()
             o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()

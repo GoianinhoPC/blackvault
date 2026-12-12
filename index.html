@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-accent="violet">
+<html lang="pt-BR" data-accent="amber">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BLACKVAULT — Skins, Códigos Steam e Gift Cards</title>
-<meta name="description" id="meta-desc" content="Produtos digitais com entrega imediata: skins de jogos, códigos Steam, gift cards, assinaturas e software.">
+<title>BLACKVAULT PARTS — Peças de Carro, Moto, Som e Multimídia</title>
+<meta name="description" id="meta-desc" content="Autopeças e peças de moto, som e multimídia com garantia. Pague no Pix e receba em casa.">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -13,14 +13,14 @@
 <header class="top">
   <div class="top-in">
     <a class="logo" href="#" onclick="showView('loja');return false">
-      <span class="logo-mark">◆</span><span id="logo-name">BLACK<b>VAULT</b></span>
+      <span class="logo-mark">◆</span><span id="logo-name">BLACKVAULT <b>PARTS</b></span>
     </a>
-    <label class="searchbox">🔎<input id="search" type="text" placeholder="Buscar skins, códigos Steam, gift cards..."></label>
+    <label class="searchbox">🔎<input id="search" type="text" placeholder="Buscar peça, SKU, OEM ou marca (ex.: pastilha, 45020-K01, Bosch)..."></label>
     <nav class="main">
       <button data-nav="loja" class="active" onclick="showView('loja')">Loja</button>
       <button data-nav="forum" onclick="showView('forum')">Fórum</button>
       <button data-nav="suporte" onclick="showView('suporte')">Suporte</button>
-      <button data-nav="faq" onclick="showView('faq')">FAQ</button>
+      <button data-nav="faq" onclick="showView('faq')">Dúvidas</button>
     </nav>
     <div class="icon-group">
       <button class="icon-btn" id="btn-admin-link" title="Painel Admin" style="display:none" onclick="location.href='/admin'">🛠️</button>
@@ -37,44 +37,41 @@
 <section class="view active" id="view-loja">
   <div class="hero">
     <div class="hero-in">
-      <div>
+      <div class="hero-copy">
+        <span class="hero-kicker">⚙️ AUTOPEÇAS • MOTOS • SOM &amp; MULTIMÍDIA</span>
         <h1 id="hero-title"></h1>
         <p id="hero-sub"></p>
         <div class="hero-cta">
-          <button class="btn primary" onclick="document.getElementById('produtos').scrollIntoView({behavior:'smooth'})">🛍️ Ver produtos</button>
-          <button class="btn ghost" onclick="showView('forum')">Entrar no fórum</button>
+          <button class="btn primary lg" onclick="document.getElementById('ofertas').scrollIntoView({behavior:'smooth'})">🛒 Comprar peças</button>
+          <button class="btn ghost lg" onclick="document.getElementById('categorias').scrollIntoView({behavior:'smooth'})">Ver categorias</button>
         </div>
         <div class="hero-stats" id="hero-stats"></div>
       </div>
-      <div class="finder" id="finder">
-        <div class="finder-head">🔧 <b>Minha garagem</b> <span id="garage-current" style="color:var(--accent2);font-weight:800"></span></div>
-        <div class="finder-grid">
-          <select id="fv-type" onchange="finderChanged()" aria-label="Tipo de veículo">
-            <option value="carro">🚗 Carro</option><option value="moto">🏍️ Moto</option>
-          </select>
-          <select id="fv-make" onchange="finderChanged()" aria-label="Marca"></select>
-          <select id="fv-model" onchange="finderChanged()" aria-label="Modelo"></select>
-          <select id="fv-year" aria-label="Ano"></select>
-          <button class="btn primary" onclick="applyGarage()">Buscar peças</button>
-          <button class="btn ghost" onclick="clearGarage()">Limpar</button>
-        </div>
-        <p class="disc" style="margin-top:8px">Selecione seu veículo e veja só peças compatíveis (com selo ✓/✗ em cada produto).</p>
-      </div>
       <div class="hero-card" id="hero-card"></div>
+    </div>
+    <div class="trust-row wrap">
+      <div class="trust-item"><span>💠</span><div><b>Pix manual</b><small>Confirmação em minutos</small></div></div>
+      <div class="trust-item"><span>🚚</span><div><b>Envio em 1 dia útil</b><small>Com rastreio no pedido</small></div></div>
+      <div class="trust-item"><span>🛡️</span><div><b>Garantia real</b><small>Contra defeitos de fabricação</small></div></div>
+      <div class="trust-item"><span>🔄</span><div><b>Troca fácil</b><small>7 dias p/ peça lacrada</small></div></div>
     </div>
   </div>
 
   <div class="wrap">
     <div id="banner-slot"></div>
-    <div class="toolbar" id="produtos">
-      <div class="cats" id="cat-pills"></div>
-      <div class="filters">
-        <select id="f-type" onchange="renderProducts()">
-          <option value="">Carro e moto</option>
-          <option value="carro">🚗 Somente carro</option>
-          <option value="moto">🏍️ Somente moto</option>
-          <option value="ambos">🔧 Universais (ambos)</option>
-        </select>
+
+    <div id="categorias">
+      <h2 class="sec-title">Compre por categoria</h2>
+      <p class="sec-sub">Do motor ao som ambiente — peças originais, genuínas e paralelas das principais marcas.</p>
+      <div class="cat-tiles" id="cat-tiles"></div>
+    </div>
+
+    <div class="shop-layout" id="ofertas">
+      <aside class="filters-side">
+        <h3>Filtrar</h3>
+        <div class="side-label">Categorias</div>
+        <div id="side-cats" class="side-cats"></div>
+        <div class="side-label">Condição</div>
         <select id="f-condition" onchange="renderProducts()">
           <option value="">Qualquer condição</option>
           <option value="nova">Nova</option>
@@ -82,22 +79,40 @@
           <option value="usada">Usada</option>
           <option value="recondicionada">Recondicionada</option>
         </select>
-        <select id="f-platform" onchange="renderProducts()"><option value="">Todas as plataformas</option></select>
-        <select id="f-sort" onchange="renderProducts()">
-          <option value="featured">Destaques</option>
-          <option value="price-asc">Menor preço</option>
-          <option value="price-desc">Maior preço</option>
-          <option value="rating">Mais bem avaliados</option>
-          <option value="name">Nome (A-Z)</option>
-        </select>
-        <label class="chipstat" style="display:flex;gap:7px;align-items:center;cursor:pointer"><input type="checkbox" id="f-offers" onchange="renderProducts()" style="accent-color:var(--accent)"> Só ofertas</label>
-        <span class="result-count" id="result-count"></span>
+        <div class="side-label">Plataforma/Aplicação</div>
+        <select id="f-platform" onchange="renderProducts()"><option value="">Todas</option></select>
+        <label class="side-check"><input type="checkbox" id="f-offers" onchange="renderProducts()" style="accent-color:var(--accent)"> 💸 Só ofertas</label>
+        <button class="btn ghost small block" onclick="clearFilters()">Limpar filtros</button>
+      </aside>
+
+      <div class="shop-main">
+        <div class="shop-bar">
+          <div>
+            <h2 class="sec-title" style="margin:0" id="grid-title">Catálogo</h2>
+            <p class="sec-sub" style="margin:4px 0 0" id="grid-sub">Peças com garantia, envio em até 1 dia útil após confirmar o Pix.</p>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <span class="result-count" id="result-count"></span>
+            <select id="f-sort" onchange="renderProducts()">
+              <option value="featured">Destaques</option>
+              <option value="price-asc">Menor preço</option>
+              <option value="price-desc">Maior preço</option>
+              <option value="rating">Mais bem avaliados</option>
+              <option value="name">Nome (A-Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid" id="product-grid"></div>
+        <div id="grid-empty"></div>
       </div>
     </div>
-    <h2 class="sec-title" id="grid-title">Catálogo</h2>
-    <p class="sec-sub" id="grid-sub">Entrega automática em códigos selecionados — sua compra aparece na hora na sua conta.</p>
-    <div class="grid" id="product-grid"></div>
-    <div id="grid-empty"></div>
+  </div>
+</section>
+
+<!-- ============ VIEW: ACOMPANHAR PEDIDO ============ -->
+<section class="view" id="view-order">
+  <div class="wrap" style="padding-bottom:50px">
+    <div id="order-page-box"></div>
   </div>
 </section>
 
@@ -105,7 +120,7 @@
 <section class="view" id="view-forum">
   <div class="wrap">
     <h2 class="sec-title">Fórum da comunidade</h2>
-    <p class="sec-sub">Dúvidas, suporte rápido e novidades. Tópicos fixados são da equipe.</p>
+    <p class="sec-sub">Dúvidas de instalação, compatibilidade e suporte entre a galera. Tópicos fixados são da equipe.</p>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
       <div class="filters"><input type="text" id="forum-search" placeholder="Buscar no fórum..." oninput="renderTopics()"></div>
       <button class="btn primary small" onclick="openTopicForm()">+ Novo tópico</button>
@@ -124,8 +139,8 @@
         <div class="modal-body">
           <div class="field"><label>SEU NOME</label><input id="tk-name"></div>
           <div class="field"><label>E-MAIL</label><input id="tk-email" type="email"></div>
-          <div class="field"><label>ASSUNTO</label><input id="tk-subject" required placeholder="Ex.: problema com código do pedido BV-..."></div>
-          <div class="field"><label>MENSAGEM</label><textarea id="tk-body" required placeholder="Descreva o problema com detalhes..."></textarea></div>
+          <div class="field"><label>ASSUNTO</label><input id="tk-subject" required placeholder="Ex.: dúvida na peça do pedido BV-..."></div>
+          <div class="field"><label>MENSAGEM</label><textarea id="tk-body" required placeholder="Descreva o problema com detalhes (peça, pedido, veículo)..."></textarea></div>
           <button class="btn primary block" type="submit">Enviar ticket</button>
         </div>
       </form>
@@ -141,7 +156,7 @@
 <section class="view" id="view-faq">
   <div class="wrap" style="padding-bottom:50px">
     <h2 class="sec-title">Perguntas frequentes</h2>
-    <p class="sec-sub">Tire suas dúvidas antes de comprar.</p>
+    <p class="sec-sub">Compatibilidade, Pix, frete e garantia — tire suas dúvidas antes de comprar.</p>
     <div class="faq-list" id="faq-list"></div>
   </div>
 </section>
@@ -149,26 +164,27 @@
 <footer>
   <div class="foot-in">
     <div>
-      <a class="logo" href="#" onclick="showView('loja');return false"><span class="logo-mark">◆</span><span id="logo-name-foot">BLACK<b>VAULT</b></span></a>
+      <a class="logo" href="#" onclick="showView('loja');return false"><span class="logo-mark">◆</span><span id="logo-name-foot">BLACKVAULT <b>PARTS</b></span></a>
       <p id="foot-tagline" style="margin-top:12px"></p>
       <div class="paybadges"><span>💠 PIX MANUAL</span></div>
     </div>
     <div>
       <h4>Loja</h4>
-      <a href="#produtos" onclick="showView('loja')">Todos os produtos</a>
+      <a href="#ofertas" onclick="showView('loja')">Todas as peças</a>
       <a href="#" onclick="showView('forum');return false">Fórum</a>
       <a href="#" onclick="showView('suporte');return false">Suporte</a>
-      <a href="#" onclick="showView('faq');return false">FAQ</a>
+      <a href="#" onclick="showView('faq');return false">Dúvidas frequentes</a>
     </div>
     <div>
-      <h4>Institucional</h4>
+      <h4>Sua conta</h4>
+      <a href="#" onclick="openOrders();return false">Meus pedidos e rastreio</a>
+      <a href="#" onclick="openAddresses();return false">Meus endereços</a>
       <a href="#" onclick="openText('about');return false">Sobre nós</a>
-      <a href="#" onclick="openText('terms');return false">Termos e garantia</a>
-      <a href="#" onclick="openOrders();return false">Meus pedidos</a>
+      <a href="#" onclick="openText('terms');return false">Trocas e garantia</a>
     </div>
     <div>
       <h4>Receba ofertas</h4>
-      <p>Promoções e cupons no seu e-mail, sem spam.</p>
+      <p>Promoções de peças e cupons no seu e-mail, sem spam.</p>
       <form class="news-form" onsubmit="return subscribeNews(event)">
         <input id="news-email" type="email" required placeholder="Seu melhor e-mail">
         <button class="btn primary small" type="submit">Assinar</button>
@@ -184,7 +200,7 @@
   <button class="mnav-btn active" data-nav="loja" onclick="showView('loja')">🏠<span>Loja</span></button>
   <button class="mnav-btn" data-nav="forum" onclick="showView('forum')">💬<span>Fórum</span></button>
   <button class="mnav-btn" data-nav="suporte" onclick="showView('suporte')">🎫<span>Suporte</span></button>
-  <button class="mnav-btn" data-nav="faq" onclick="showView('faq')">❓<span>FAQ</span></button>
+  <button class="mnav-btn" data-nav="faq" onclick="showView('faq')">❓<span>Dúvidas</span></button>
   <button class="mnav-btn" onclick="openCart()">🛒<span>Carrinho</span><span class="badge-dot" id="m-cart-dot" style="display:none">0</span></button>
 </nav>
 

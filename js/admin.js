@@ -217,7 +217,7 @@ LOADERS.products = async () => {
       <td><b>${esc(p.emoji || "◆")}</b> ${esc(p.name)}${p.featured ? " ⭐" : ""}${p.download_url ? " ⬇️" : ""}<br><small style="color:var(--muted2)">${esc(p.platform || "")} • ${esc(p.type)}${p.download_url ? " • com download" : ""}</small></td>
       <td>${esc(catName(p.category_id))}</td><td><b>${money(p.price_cents)}</b>${p.old_price_cents > p.price_cents ? `<br><small style="color:var(--muted2)"><s>${money(p.old_price_cents)}</s></small>` : ""}</td>
       <td>${p.stock <= 0 ? `<b style="color:var(--red)">Esgotado</b>` : p.stock <= 3 ? `<b style="color:var(--amber)">${p.stock}</b>` : p.stock}</td>
-      <td>${p.delivery === "auto_code" ? "⚡ Automática" : "🧑‍💻 Assistida"}</td>
+      <td>${p.delivery === "auto_code" ? "⚡ Automática" : "🚚 Físico"}</td>
       <td>${p.active ? "✅" : "⛔"}</td>
       <td><div class="acts">
         <button class="mini-btn" onclick="openProductForm(${p.id})">Editar</button>
@@ -259,21 +259,17 @@ function openProductForm(id) {
     </div>
     <div class="frow">
       <div class="field"><label>REGIÃO</label><input id="pf-region" value="${esc(p?.region || "Global")}"></div>
-      <div class="field"><label>ENTREGA</label><select id="pf-delivery">
-        <option value="physical" ${p?.delivery === "physical" ? "selected" : ""}>🚚 Peça física (envio após Pix)</option>
-        <option value="auto_code" ${p?.delivery === "auto_code" ? "selected" : ""}>⚡ Automática (código digital)</option>
-        <option value="manual" ${p?.delivery === "manual" ? "selected" : ""}>🧑‍💻 Assistida (estoque manual)</option></select></div>
+      <div class="field"><label>ENTREGA</label><input value="🚚 Peça física — envio após confirmar o Pix" disabled></div>
     </div>
     <div class="frow">
       <div class="field"><label>PREÇO (${CUR}) *</label><input id="pf-price" required inputmode="decimal" value="${p ? toReais(p.price_cents) : ""}" placeholder="49.90"></div>
       <div class="field"><label>PREÇO ANTIGO (opcional)</label><input id="pf-old" inputmode="decimal" value="${p?.old_price_cents ? toReais(p.old_price_cents) : ""}" placeholder="99.90"></div>
     </div>
     <div class="frow">
-      <div class="field"><label>ESTOQUE MANUAL (entrega assistida)</label><input id="pf-stock" type="number" min="0" value="${p?.manual_stock ?? 0}"></div>
+      <div class="field"><label>ESTOQUE (unidades em mãos)</label><input id="pf-stock" type="number" min="0" value="${p?.manual_stock ?? 0}"></div>
       <div class="field"><label>EMOJI / ÍCONE</label><input id="pf-emoji" value="${esc(p?.emoji || "◆")}"></div>
     </div>
     <div class="field"><label>URL DA IMAGEM (opcional — substitui o emoji)</label><input id="pf-image" value="${esc(p?.image_url || "")}" placeholder="https://..."></div>
-    <div class="field"><label>⬇ LINK DE DOWNLOAD DO PRODUTO (liberado ao cliente após você aprovar o Pix)</label><input id="pf-download" value="${esc(p?.download_url || "")}" placeholder="https://drive... / mediafire... (fica visível só no pedido entregue)"></div>
     <div class="frow">
       <div class="field"><label>SKU</label><input id="pf-sku" value="${esc(p?.sku || "")}" placeholder="Ex.: FR-12345"></div>
       <div class="field"><label>CÓDIGO OEM</label><input id="pf-oem" value="${esc(p?.oem || "")}" placeholder="Ex.: 45020-K01-900"></div>
@@ -287,16 +283,7 @@ function openProductForm(id) {
       <div class="field"><label>GARANTIA (meses)</label><input id="pf-warranty" type="number" min="0" value="${p?.warranty_months ?? 3}"></div>
       <div class="field"><label>PESO (kg, p/ frete)</label><input id="pf-weight" inputmode="decimal" value="${p?.weight_kg ?? ""}" placeholder="Ex.: 1.5 (vazio = 1kg)"></div>
     </div>
-    <div class="frow">
-      <div class="field"><label>TIPO DE VEÍCULO</label><select id="pf-vtype">
-        <option value="ambos" ${p?.vehicle_type === "ambos" || !p ? "selected" : ""}>🔧 Carro e moto (universal)</option>
-        <option value="carro" ${p?.vehicle_type === "carro" ? "selected" : ""}>🚗 Somente carro</option>
-        <option value="moto" ${p?.vehicle_type === "moto" ? "selected" : ""}>🏍️ Somente moto</option></select></div>
-      <div class="field"><label>INSTALAÇÃO (nota)</label><input id="pf-install" value="${esc(p?.install_note || "")}" placeholder="Ex.: exige elevador • 30 min"></div>
-    </div>
-    <div class="field"><label>COMPATIBILIDADE (JSON — lista de veículos)</label>
-      <textarea id="pf-compat" placeholder='[{"make":"Honda","model":"CG 160 Titan","year_from":2022,"year_to":2026}]'>${esc(p?.compatibility ? JSON.stringify(p.compatibility) : "")}</textarea>
-      <small style="color:var(--muted2)">Vazio = universal. Formato: make, model, year_from, year_to (engine opcional).</small></div>
+    <div class="field"><label>INSTALAÇÃO (nota)</label><input id="pf-install" value="${esc(p?.install_note || "")}" placeholder="Ex.: exige elevador • 30 min"></div>
     <div class="frow">
       <div class="field"><label>GRADIENTE DO CARD (cores CSS)</label><input id="pf-grad" value="${esc(p?.gradient || "#7c3aed,#111827")}" placeholder="#7c3aed,#111827"></div>
       <div class="field"><label>SELO (badge)</label><input id="pf-badge" value="${esc(p?.badge || "")}" placeholder="TOP, -50%, NOVO..."></div>
@@ -311,28 +298,18 @@ function openProductForm(id) {
 }
 async function saveProduct(e, id) {
   e.preventDefault();
-  const compatRaw = $("pf-compat").value.trim();
-  if (compatRaw) {
-    try {
-      const parsed = JSON.parse(compatRaw);
-      if (!Array.isArray(parsed)) throw new Error("não é lista");
-    } catch (_) {
-      toast("Compatibilidade inválida: use uma lista JSON válida (ex.: [{\"make\":\"Honda\",\"model\":\"CG 160 Titan\",\"year_from\":2022,\"year_to\":2026}]).", true);
-      return false;
-    }
-  }
   const body = {
     name: $("pf-name").value, slug: $("pf-slug").value.trim(),
     category_id: Number($("pf-cat").value || 0), type: $("pf-type").value,
     platform: $("pf-platform").value, region: $("pf-region").value,
-    delivery: $("pf-delivery").value, price_cents: toCents($("pf-price").value),
+    delivery: "physical", price_cents: toCents($("pf-price").value),
     old_price_cents: toCents($("pf-old").value), manual_stock: Number($("pf-stock").value || 0),
-    emoji: $("pf-emoji").value, image_url: $("pf-image").value, download_url: $("pf-download").value, gradient: $("pf-grad").value,
+    emoji: $("pf-emoji").value, image_url: $("pf-image").value, gradient: $("pf-grad").value,
     badge: $("pf-badge").value, description: $("pf-desc").value,
     sku: $("pf-sku").value, oem: $("pf-oem").value, brand: $("pf-brand").value,
     condition: $("pf-condition").value, warranty_months: Number($("pf-warranty").value || 3),
     weight_kg: parseFloat(String($("pf-weight").value || "0").replace(",", ".")) || 0,
-    vehicle_type: $("pf-vtype").value, compatibility: compatRaw, install_note: $("pf-install").value,
+    install_note: $("pf-install").value,
     featured: $("pf-featured").checked ? 1 : 0, active: $("pf-active").checked ? 1 : 0,
   };
   try {

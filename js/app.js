@@ -83,95 +83,6 @@ function mediaStyle(p) {
 }
 function prodById(id) { return BOOT.products.find((p) => p.id === Number(id)); }
 
-/* ---------------- Minha garagem / compatibilidade ---------------- */
-const VEHICLE_CATALOG = {
-  carro: {
-    Honda: ["Civic", "HR-V", "Fit", "City", "WR-V"],
-    Toyota: ["Corolla", "Hilux", "SW4", "Yaris", "RAV4"],
-    Volkswagen: ["Gol", "T-Cross", "Nivus", "Virtus", "Jetta", "Saveiro"],
-    Fiat: ["Uno", "Mobi", "Argo", "Toro", "Strada", "Pulse"],
-    Ford: ["Ka", "Ranger", "Maverick", "Escape"],
-    Chevrolet: ["Onix", "Tracker", "S10", "Cruze", "Spin"],
-    Hyundai: ["HB20", "Creta", "Tucson", "i30"],
-    Jeep: ["Renegade", "Compass", "Commander"],
-  },
-  moto: {
-    Honda: ["CG 160 Titan", "CG 150 Fan", "NXR 160 Bros", "Biz 125", "CB Twister 300", "CB 500F"],
-    Yamaha: ["Factor 150", "Fazer 250", "MT-03", "Lander 250", "XTZ 150 Crosser", "Neo 125"],
-    Shineray: ["Jet 50", "XY 150", "Phoenix 50"],
-    Dafra: ["DK 160", "Apache 200", "Factor 150"],
-    Suzuki: ["Yes 125", "Intruder 125", "GSX-S1000"],
-  },
-};
-let garage = null;
-try { garage = JSON.parse(localStorage.getItem("bv_garage") || "null"); } catch (_) { garage = null; }
-let fitOnly = false;
-
-function vehicleMatches(p, v) {
-  v = v || garage;
-  if (!v) return null;
-  if (p.vehicle_type && p.vehicle_type !== "ambos" && p.vehicle_type !== v.type) return false;
-  const c = p.compatibility || [];
-  if (!c.length) return true;
-  return c.some((e) => String(e.make || "").toLowerCase() === String(v.make).toLowerCase()
-    && String(e.model || "").toLowerCase() === String(v.model).toLowerCase()
-    && Number(v.year) >= Number(e.year_from || 1900) && Number(v.year) <= Number(e.year_to || 2100));
-}
-function fmtVehicle(v) { return v ? `${v.make} ${v.model} ${v.year}` : ""; }
-function finderChanged() {
-  const type = $("fv-type").value;
-  const makes = Object.keys(VEHICLE_CATALOG[type] || {});
-  const curMake = $("fv-make").value;
-  $("fv-make").innerHTML = makes.map((m) => `<option>${esc(m)}</option>`).join("");
-  if (makes.includes(curMake)) $("fv-make").value = curMake;
-  const make = $("fv-make").value;
-  const models = (VEHICLE_CATALOG[type] || {})[make] || [];
-  const curModel = $("fv-model").value;
-  $("fv-model").innerHTML = models.map((m) => `<option>${esc(m)}</option>`).join("");
-  if (models.includes(curModel)) $("fv-model").value = curModel;
-}
-function initFinder() {
-  const yearSel = $("fv-year");
-  if (!yearSel) return;
-  const nowY = new Date().getFullYear();
-  yearSel.innerHTML = "";
-  for (let y = nowY; y >= nowY - 30; y--) {
-    const o = document.createElement("option");
-    o.textContent = String(y);
-    yearSel.appendChild(o);
-  }
-  if (garage) {
-    $("fv-type").value = garage.type;
-    finderChanged();
-    $("fv-make").value = garage.make;
-    finderChanged();
-    $("fv-model").value = garage.model;
-    if (String(garage.year)) yearSel.value = String(garage.year);
-    updateGarageLabel();
-  } else {
-    finderChanged();
-  }
-}
-function updateGarageLabel() {
-  const el = $("garage-current");
-  if (el) el.textContent = garage ? "• " + fmtVehicle(garage) : "";
-}
-function applyGarage() {
-  garage = { type: $("fv-type").value, make: $("fv-make").value, model: $("fv-model").value, year: Number($("fv-year").value) };
-  localStorage.setItem("bv_garage", JSON.stringify(garage));
-  fitOnly = true;
-  updateGarageLabel();
-  renderProducts();
-  toast(`🔧 Peças compatíveis com ${fmtVehicle(garage)}`);
-  setTimeout(() => $("produtos").scrollIntoView({ behavior: "smooth" }), 80);
-}
-function clearGarage() {
-  garage = null; fitOnly = false;
-  localStorage.removeItem("bv_garage");
-  updateGarageLabel();
-  renderProducts();
-}
-
 /* ---------------- bootstrap / settings ---------------- */
 async function loadBootstrap() {
   BOOT = await api("/api/public/bootstrap");
@@ -219,12 +130,7 @@ async function loadBootstrap() {
       ${banner.cta_text ? `<button class="btn" onclick="bannerGo('${esc(banner.cta_link || "#produtos")}')">${esc(banner.cta_text)}</button>` : ""}
     </div>` : "";
 
-  // categorias
-  const pills = [`<button class="cat-pill ${activeCat === 0 && !favOnly ? "active" : ""}" onclick="setCat(0)">Todos</button>`];
-  for (const c of BOOT.categories) {
-    pills.push(`<button class="cat-pill ${activeCat === c.id && !favOnly ? "active" : ""}" onclick="setCat(${c.id})">${esc(c.icon || "")} ${esc(c.name)}</button>`);
-  }
-  $("cat-pills").innerHTML = pills.join("");
+  renderCats();
 
   const platforms = [...new Set(BOOT.products.map((p) => p.platform).filter(Boolean))];
   const fp = $("f-platform");
@@ -244,11 +150,30 @@ function checkMaintenance() {
   const on = settingsBool("maintenance_on") && !(ME && ME.role === "admin");
   $("maintenance").classList.toggle("on", on);
 }
-function setCat(id) { activeCat = id; favOnly = false; loadBootstrapCats(); renderProducts(); }
-function loadBootstrapCats() {
-  const pills = [`<button class="cat-pill ${activeCat === 0 ? "active" : ""}" onclick="setCat(0)">Todos</button>`];
-  for (const c of BOOT.categories) pills.push(`<button class="cat-pill ${activeCat === c.id ? "active" : ""}" onclick="setCat(${c.id})">${esc(c.icon || "")} ${esc(c.name)}</button>`);
-  $("cat-pills").innerHTML = pills.join("");
+function setCat(id) { activeCat = id; favOnly = false; renderCats(); renderProducts(); }
+function loadBootstrapCats() { renderCats(); }
+function renderCats() {
+  const counts = {};
+  BOOT.products.forEach((p) => { counts[p.category_id] = (counts[p.category_id] || 0) + 1; });
+  const tiles = $("cat-tiles");
+  if (tiles) {
+    tiles.innerHTML = `<button class="cat-tile ${activeCat === 0 && !favOnly ? "active" : ""}" onclick="setCat(0)"><span class="ic" style="background:var(--panel2)">🗂️</span><b>Todas as peças</b><small>${BOOT.products.length} itens</small></button>` +
+      BOOT.categories.map((c) => `<button class="cat-tile ${activeCat === c.id && !favOnly ? "active" : ""}" onclick="setCat(${c.id})"><span class="ic" style="background:${esc(c.color || "#333333")}26;border-color:${esc(c.color || "#333333")}">${esc(c.icon || "◆")}</span><b>${esc(c.name)}</b><small>${counts[c.id] || 0} peças</small></button>`).join("");
+  }
+  const side = $("side-cats");
+  if (side) {
+    side.innerHTML = `<button class="side-cat-btn ${activeCat === 0 && !favOnly ? "active" : ""}" onclick="setCat(0)"><span>🗂️ Todas</span><span class="cnt">${BOOT.products.length}</span></button>` +
+      BOOT.categories.map((c) => `<button class="side-cat-btn ${activeCat === c.id && !favOnly ? "active" : ""}" onclick="setCat(${c.id})"><span>${esc(c.icon || "")} ${esc(c.name)}</span><span class="cnt">${counts[c.id] || 0}</span></button>`).join("");
+  }
+}
+function clearFilters() {
+  activeCat = 0; favOnly = false;
+  const setV = (id, v) => { const el = $(id); if (el) el.value = v; };
+  setV("f-condition", ""); setV("f-platform", ""); setV("f-sort", "featured");
+  const off = $("f-offers"); if (off) off.checked = false;
+  const sr = $("search"); if (sr) sr.value = "";
+  $("grid-title").textContent = "Catálogo";
+  renderCats(); renderProducts();
 }
 function showWishlist() {
   if (!ME) { requireLogin(() => showWishlist()); return; }
@@ -260,7 +185,6 @@ function showWishlist() {
 /* ---------------- produtos ---------------- */
 function filteredProducts() {
   const q = ($("search").value || "").toLowerCase();
-  const vtype = $("f-type").value;
   const condition = $("f-condition") ? $("f-condition").value : "";
   const platform = $("f-platform").value;
   const sort = $("f-sort").value;
@@ -268,11 +192,7 @@ function filteredProducts() {
   let list = BOOT.products.filter((p) => {
     if (favOnly && !ME_EXTRA.wishlist.includes(p.id)) return false;
     if (activeCat && !favOnly && Number(p.category_id) !== Number(activeCat)) return false;
-    if (vtype === "carro" && !(p.vehicle_type === "carro" || p.vehicle_type === "ambos")) return false;
-    if (vtype === "moto" && !(p.vehicle_type === "moto" || p.vehicle_type === "ambos")) return false;
-    if (vtype === "ambos" && p.vehicle_type !== "ambos") return false;
     if (condition && p.condition !== condition) return false;
-    if (fitOnly && garage && vehicleMatches(p, garage) === false) return false;
     if (platform && p.platform !== platform) return false;
     if (onlyOffers && discountPct(p) <= 0) return false;
     if (q && !(p.name + " " + (p.platform || "") + " " + (p.brand || "") + " " + (p.sku || "") + " " + (p.oem || "") + " " + (p.type || "")).toLowerCase().includes(q)) return false;
@@ -313,11 +233,10 @@ function renderProducts() {
       </div>
       <div class="card-body">
         <h3>${esc(p.name)}</h3>
-        <div class="meta"><span>${p.vehicle_type === "moto" ? "🏍️ Moto" : p.vehicle_type === "carro" ? "🚗 Carro" : "🔧 Carro e moto"}</span><span>•</span><span>${esc(p.condition || "nova")}</span><span>•</span><span>${deliveryLabel(p)}</span></div>
+        <div class="meta"><span>${esc(p.condition || "nova")}</span><span>•</span><span>${deliveryLabel(p)}</span>${p.has_download ? `<span>•</span><span>⬇ download</span>` : ""}</div>
         <div class="meta" style="color:var(--muted2)">${p.brand ? `<span>${esc(p.brand)}</span>` : ""}${p.sku ? `<span>SKU ${esc(p.sku)}</span>` : ""}${p.oem ? `<span>OEM ${esc(p.oem)}</span>` : ""}</div>
         <div>${stars(p.rating_avg, p.rating_count)}</div>
         <div>${stockLabel(p)}</div>
-        ${garage ? (vehicleMatches(p, garage) ? `<div><span class="stock-ok">✓ Serve: ${esc(fmtVehicle(garage))}</span></div>` : `<div><span class="stock-out">✗ Não serve no seu veículo</span></div>`) : ""}
         <div class="price-row">
           ${p.old_price_cents > p.price_cents ? `<span class="old-price">${money(p.old_price_cents)}</span>` : ""}
           <div class="price">${money(p.price_cents)}</div>
@@ -484,12 +403,9 @@ function openProduct(id) {
             ${p.brand ? `<div class="spec-row"><span>Fabricante</span><b>${esc(p.brand)}</b></div>` : ""}
             <div class="spec-row"><span>Condição</span><b>${esc(p.condition || "nova")}</b></div>
             <div class="spec-row"><span>Garantia</span><b>${p.warranty_months || 3} meses</b></div>
-            <div class="spec-row"><span>Veículo</span><b>${p.vehicle_type === "moto" ? "🏍️ Moto" : p.vehicle_type === "carro" ? "🚗 Carro" : "🔧 Carro e moto"}</b></div>
             ${p.weight_kg ? `<div class="spec-row"><span>Peso</span><b>${p.weight_kg} kg</b></div>` : ""}
             ${p.install_note ? `<div class="spec-row"><span>Instalação</span><b style="text-align:right">${esc(p.install_note)}</b></div>` : ""}
           </div>
-          <h3 style="margin:20px 0 6px;font-size:15px">🔧 Compatibilidade</h3>
-          ${(p.compatibility && p.compatibility.length) ? p.compatibility.map((e) => `<div class="spec-row"><span>${esc(e.make || "")} ${esc(e.model || "")}</span><b>${esc(e.year_from || "")}${e.year_to ? " – " + esc(e.year_to) : ""}${e.engine ? " • " + esc(e.engine) : ""}</b></div>`).join("") : `<p style="color:var(--muted);font-size:13.5px">Peça universal ou consulte o suporte com modelo/ano antes de comprar.</p>`}
           <h3 style="margin:20px 0 8px;font-size:15px">🚚 Calcular frete</h3>
           <div style="display:flex;gap:8px">
             <input id="sim-cep" inputmode="numeric" placeholder="Seu CEP (00000-000)" style="flex:1;background:#050506;border:1px solid var(--line);border-radius:11px;color:#fff;padding:11px 13px;outline:none;min-width:0">
@@ -502,7 +418,6 @@ function openProduct(id) {
           <div class="price" style="font-size:34px">${money(p.price_cents)}</div>
           <div class="install">💠 Pagamento somente via Pix (manual)</div>
           <div style="margin:10px 0">${stars(p.rating_avg, p.rating_count)} &nbsp; ${stockLabel(p)}</div>
-          ${garage ? (vehicleMatches(p, garage) ? `<div class="compat-ok">✓ Serve no seu ${esc(fmtVehicle(garage))}</div>` : `<div class="compat-no">✗ Não serve no seu ${esc(fmtVehicle(garage))} — confira a tabela de compatibilidade</div>`) : `<p class="disc">🔧 Use o seletor <b>Minha garagem</b> no topo para conferir compatibilidade com seu veículo.</p>`}
           <div class="field"><label>QUANTIDADE</label>
             <span class="qtybox"><button onclick="detailQty=Math.max(1,detailQty-1);document.getElementById('dq').textContent=detailQty">−</button><span id="dq">1</span><button onclick="detailQty=Math.min(${Math.max(1, p.stock)},detailQty+1);document.getElementById('dq').textContent=detailQty">+</button></span>
           </div>
@@ -957,6 +872,7 @@ async function openOrders() {
             ${it.download_url ? `<div class="codebox" style="border-color:var(--accent);background:var(--accent-soft)"><span>⬇️ <a href="${esc(it.download_url)}" target="_blank" rel="noopener" style="color:#fff;font-weight:800;text-decoration:underline">Baixar produto</a><br><small style="color:var(--muted)">${esc(it.download_url)}</small></span><button onclick="copyText('${esc(it.download_url)}')">COPIAR LINK</button></div>` : ""}
             ${(it.codes || []).map((c) => `<div class="codebox"><span>🔑 ${esc(c)}</span><button onclick="copyText('${esc(c)}')">COPIAR KEY</button></div>`).join("")}
           </div>`).join("")}
+        <div style="margin-top:10px"><button class="btn small primary" onclick="closeAll();showView('order');renderOrderPage(${o.id})">📍 Acompanhar pedido</button></div>
         ${o.status === "pending" && o.payment_method === "pix" && o.pix_confirmed ? `<p style="color:#fde68a;font-size:13px;margin-top:8px;font-weight:700">💠 Pix informado — aguardando confirmação do admin ⏳</p>` : ""}
         ${o.status === "pending" && o.payment_method === "pix" && !o.pix_confirmed ? `<button class="btn primary small" onclick="openPixOrder(${o.id})">💠 Ver Pix e pagar</button>` : ""}
         ${o.status === "pending" && o.payment_method !== "pix" ? `<button class="btn primary small" onclick="payExisting(${o.id})">Pagar agora</button>` : ""}
@@ -964,6 +880,82 @@ async function openOrders() {
       </div>`).join("");
   } catch (e) { toast(e.message, true); }
 }
+async function renderOrderPage(id) {
+  const box = $("order-page-box");
+  if (!box) return;
+  box.innerHTML = `<div class="empty">Carregando seu pedido...</div>`;
+  try {
+    const r = await api("/api/orders/" + id);
+    const o = r.order;
+    const st = o.status;
+    const steps = [
+      { icon: "🧾", label: "Pedido criado", at: o.created_at || "", done: true },
+      { icon: "💠", label: "Pix informado pelo cliente", at: o.pix_at || "", done: !!o.pix_confirmed },
+      { icon: "✅", label: "Pagamento aprovado pelo admin", at: o.paid_at || "", done: ["paid", "shipped", "delivered"].includes(st) },
+      { icon: "🚚", label: "Pedido enviado", at: o.shipped_at || "", done: ["shipped", "delivered"].includes(st), extra: o.tracking_code ? "Rastreio: " + o.tracking_code : "" },
+      { icon: "📦", label: "Entregue", at: o.delivered_at || "", done: st === "delivered" },
+    ];
+    const currentIdx = steps.findIndex((s) => !s.done);
+    const timeline = steps.map((s, i) => `
+      <div class="tl-step ${s.done ? "done" : i === currentIdx ? "current" : "todo"}">
+        <div class="tl-dot">${s.done ? "✓" : s.icon}</div>
+        <div class="tl-body"><b>${esc(s.label)}</b><small>${s.at ? esc(s.at) : "—"}${s.extra ? " • " + esc(s.extra) : ""}</small></div>
+      </div>`).join("");
+    box.innerHTML = `
+      <button class="btn ghost small" onclick="showView('loja')">← Voltar à loja</button>
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px">
+        <div><h2 class="sec-title" style="margin:0">Pedido ${esc(o.code)}</h2>
+        <p class="sec-sub" style="margin:4px 0 0">${esc(o.created_at)} • ${o.payment_method === "pix" ? "💠 Pix manual" : esc(o.payment_method)}</p></div>
+        <span class="pill-status st-${esc(o.status)}" style="font-size:13px;padding:7px 14px">${esc(statusLabel(o.status))}</span>
+      </div>
+      ${(st === "canceled" || st === "refunded") ? `<div class="compat-no" style="margin-top:16px">Este pedido foi ${st === "canceled" ? "cancelado" : "reembolsado"}. Se discordar, fale com o suporte abaixo.</div>` : ""}
+      <div class="order-page-grid">
+        <div>
+          <div class="order-card">
+            <h3 style="margin-bottom:6px">📍 Acompanhe seu pedido</h3>
+            <div class="timeline">${timeline}</div>
+            ${st === "pending" && o.payment_method === "pix" && !o.pix_confirmed ? `<button class="btn primary block" onclick="openPixOrder(${o.id})">💠 Ver Pix e confirmar pagamento</button>` : ""}
+            ${st === "pending" && o.pix_confirmed ? `<p style="color:#fde68a;font-weight:700;font-size:13.5px">⏳ Assim que o admin confirmar o Pix, sua peça entra em separação/envio e o rastreio aparece aqui.</p>` : ""}
+            ${o.tracking_code ? `<div class="codebox"><span>🚚 Rastreio: ${esc(o.tracking_code)}</span><button onclick="copyText('${esc(o.tracking_code)}')">COPIAR</button></div>` : ""}
+          </div>
+          <div class="order-card">
+            <h3 style="margin-bottom:10px">🧾 Itens do pedido</h3>
+            ${o.items.map((it) => {
+              const prod = prodById(it.product_id);
+              return `<div style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)">
+                <div class="thumb" style="width:52px;height:52px;border-radius:11px;display:grid;place-items:center;font-size:24px;flex:none;background:linear-gradient(140deg,${esc(prod?.gradient || "#333,#111")})">${esc(prod?.emoji || "🔧")}</div>
+                <div style="flex:1"><b style="font-size:14px">${esc(it.name)}</b> <small style="color:var(--muted2)">x${it.qty}</small>
+                <div style="color:var(--muted);font-size:13px">${money(it.price_cents * it.qty)}</div>
+                ${it.download_url ? `<div style="margin-top:6px"><a class="btn small primary" href="${esc(it.download_url)}" target="_blank" rel="noopener">⬇️ Baixar produto</a></div>` : ""}
+                ${(it.codes || []).map((c) => `<div class="codebox"><span>🔑 ${esc(c)}</span><button onclick="copyText('${esc(c)}')">COPIAR KEY</button></div>`).join("")}
+                </div></div>`;
+            }).join("")}
+          </div>
+        </div>
+        <div>
+          ${o.address ? `<div class="order-card"><h3 style="margin-bottom:8px">📍 Entrega</h3>
+            <p style="color:var(--muted);line-height:1.65;font-size:13.5px">${esc(fmtAddr(o.address))}</p>
+            <p style="margin-top:8px;font-size:13.5px">🚚 ${esc(shipMethodLabel(o.shipping_method))} • <b>${o.shipping_cents ? money(o.shipping_cents) : "GRÁTIS"}</b></p></div>` : ""}
+          <div class="order-card">
+            <h3 style="margin-bottom:10px">Resumo</h3>
+            <div class="total-row"><span>Subtotal</span><span>${money(o.subtotal_cents)}</span></div>
+            ${o.discount_cents ? `<div class="total-row" style="color:var(--green)"><span>Cupom ${esc(o.coupon_code)}</span><span>− ${money(o.discount_cents)}</span></div>` : ""}
+            ${o.shipping_cents ? `<div class="total-row"><span>Frete</span><span>${money(o.shipping_cents)}</span></div>` : ""}
+            <div class="total-row grand" style="margin-top:8px"><span>Total no Pix</span><span>${money(o.total_cents)}</span></div>
+          </div>
+          <div class="order-card">
+            <h3 style="margin-bottom:10px">Precisa de ajuda?</h3>
+            <p style="color:var(--muted);font-size:13.5px;line-height:1.6;margin-bottom:12px">Fale com o suporte informando o código do pedido — respondemos na sua conta e no seu e-mail.</p>
+            <button class="btn primary block" onclick="showView('suporte');document.getElementById('tk-subject').value='Pedido ${esc(o.code)}';document.getElementById('tk-body').value='Olá! Preciso de ajuda com meu pedido ${esc(o.code)}. '">🎫 Abrir ticket sobre este pedido</button>
+            <button class="btn ghost block" style="margin-top:8px" onclick="openOrders()">Todos os meus pedidos</button>
+          </div>
+        </div>
+      </div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="empty"><h3 style="margin-bottom:8px">Não foi possível carregar o pedido</h3><p>${esc(e.message)}</p><br><button class="btn small" onclick="showView('loja')">Voltar à loja</button></div>`;
+  }
+}
+
 async function openAddresses() {
   if (!ME) { requireLogin(() => openAddresses()); return; }
   $("orders-box").innerHTML = `<div class="modal-head"><h2>🏠 Meus endereços</h2><button class="xbtn" onclick="closeAll()">✕</button></div><div class="modal-body">Carregando...</div>`;
@@ -1131,7 +1123,6 @@ function openText(kind) {
 /* ---------------- init ---------------- */
 $("search").addEventListener("input", () => { if (!document.getElementById("view-loja").classList.contains("active")) showView("loja"); renderProducts(); });
 loadCart();
-initFinder();
 loadBootstrap().then(async () => {
   await refreshMe();
   renderCart();
