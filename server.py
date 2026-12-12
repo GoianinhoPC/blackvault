@@ -344,6 +344,13 @@ def init_db():
     except Exception:
         pass
     seed_if_empty(conn)
+    try:
+        if not conn.execute("SELECT 1 FROM settings WHERE key='theme_migrated_v2'").fetchone():
+            conn.execute("INSERT INTO settings(key,value) VALUES('accent_color','amber') ON CONFLICT(key) DO UPDATE SET value='amber'")
+            conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('theme_migrated_v2','1')")
+            conn.commit()
+    except Exception:
+        pass
     conn.commit()
     conn.close()
 
@@ -617,6 +624,19 @@ MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 
 
+
+
+def _asset_version():
+    """Hash curto dos assets (mtime+tamanho): muda a cada deploy/edição -> ?v= fura o cache do navegador."""
+    parts = []
+    for rel in ("css/style.css", "css/admin.css", "js/app.js", "js/admin.js"):
+        fp = os.path.join(BASE_DIR, rel)
+        try:
+            st = os.stat(fp)
+            parts.append(f"{rel}:{int(st.st_mtime)}:{st.st_size}")
+        except Exception:
+            parts.append(f"{rel}:0")
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:10]
 
 INTEGRITY_FILES = ["server.py", "index.html", "admin.html", "css/style.css", "css/admin.css", "js/app.js", "js/admin.js"]
 
@@ -1228,7 +1248,14 @@ class Handler(server.BaseHTTPRequestHandler):
         ext = os.path.splitext(fpath)[1].lower()
         with open(fpath, "rb") as f:
             data = f.read()
-        self.send_bytes(200, data, MIME.get(ext, "application/octet-stream"))
+        headers = None
+        if ext == ".html":
+            ver = _asset_version().encode()
+            for asset in (b"css/style.css", b"css/admin.css", b"js/app.js", b"js/admin.js"):
+                data = data.replace(asset, asset + b"?v=" + ver)
+        elif ext in (".css", ".js") and "?v=" in (self.path or ""):
+            headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+        self.send_bytes(200, data, MIME.get(ext, "application/octet-stream"), headers=headers)
 
     # ---------- API GET ----------
     def handle_api_get(self, path, query):
