@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-accent="violet">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BLACKVAULT — Skins, Códigos Steam e Gift Cards</title>
+<meta name="description" id="meta-desc" content="Produtos digitais com entrega imediata: skins de jogos, códigos Steam, gift cards, assinaturas e software.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="announce" id="announce" style="display:none"></div>
+
+<header class="top">
+  <div class="top-in">
+    <a class="logo" href="#" onclick="showView('loja');return false">
+      <span class="logo-mark">◆</span><span id="logo-name">BLACK<b>VAULT</b></span>
+    </a>
+    <label class="searchbox">🔎<input id="search" type="text" placeholder="Buscar skins, códigos Steam, gift cards..."></label>
+    <nav class="main">
+      <button data-nav="loja" class="active" onclick="showView('loja')">Loja</button>
+      <button data-nav="forum" onclick="showView('forum')">Fórum</button>
+      <button data-nav="suporte" onclick="showView('suporte')">Suporte</button>
+      <button data-nav="faq" onclick="showView('faq')">FAQ</button>
+    </nav>
+    <div class="icon-group">
+      <button class="icon-btn" id="btn-admin-link" title="Painel Admin" style="display:none" onclick="location.href='/admin'">🛠️</button>
+      <button class="icon-btn" id="btn-notif" title="Notificações" style="display:none" onclick="toggleNotifs(event)">🔔<span class="badge-dot" id="notif-dot" style="display:none">0</span></button>
+      <button class="icon-btn" title="Favoritos" onclick="showWishlist()">❤️</button>
+      <button class="icon-btn" title="Carrinho" onclick="openCart()">🛒<span class="badge-dot" id="cart-dot" style="display:none">0</span></button>
+      <span id="user-area"></span>
+    </div>
+  </div>
+  <div class="notif-panel" id="notif-panel"></div>
+</header>
+
+<!-- ============ VIEW: LOJA ============ -->
+<section class="view active" id="view-loja">
+  <div class="hero">
+    <div class="hero-in">
+      <div>
+        <h1 id="hero-title"></h1>
+        <p id="hero-sub"></p>
+        <div class="hero-cta">
+          <button class="btn primary" onclick="document.getElementById('produtos').scrollIntoView({behavior:'smooth'})">🛍️ Ver produtos</button>
+          <button class="btn ghost" onclick="showView('forum')">Entrar no fórum</button>
+        </div>
+        <div class="hero-stats" id="hero-stats"></div>
+      </div>
+      <div class="hero-card" id="hero-card"></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="banner-slot"></div>
+    <div class="toolbar" id="produtos">
+      <div class="cats" id="cat-pills"></div>
+      <div class="filters">
+        <select id="f-type" onchange="renderProducts()">
+          <option value="">Todos os tipos</option>
+          <option value="skin">Skins & Itens</option>
+          <option value="steam_code">Códigos Steam</option>
+          <option value="gift_card">Gift Cards</option>
+          <option value="subscription">Assinaturas</option>
+          <option value="gems">Moedas & Gemas</option>
+          <option value="software">Software</option>
+        </select>
+        <select id="f-platform" onchange="renderProducts()"><option value="">Todas as plataformas</option></select>
+        <select id="f-sort" onchange="renderProducts()">
+          <option value="featured">Destaques</option>
+          <option value="price-asc">Menor preço</option>
+          <option value="price-desc">Maior preço</option>
+          <option value="rating">Mais bem avaliados</option>
+          <option value="name">Nome (A-Z)</option>
+        </select>
+        <label class="chipstat" style="display:flex;gap:7px;align-items:center;cursor:pointer"><input type="checkbox" id="f-offers" onchange="renderProducts()" style="accent-color:var(--accent)"> Só ofertas</label>
+        <span class="result-count" id="result-count"></span>
+      </div>
+    </div>
+    <h2 class="sec-title" id="grid-title">Catálogo</h2>
+    <p class="sec-sub" id="grid-sub">Entrega automática em códigos selecionados — sua compra aparece na hora na sua conta.</p>
+    <div class="grid" id="product-grid"></div>
+    <div id="grid-empty"></div>
+  </div>
+</section>
+
+<!-- ============ VIEW: FÓRUM ============ -->
+<section class="view" id="view-forum">
+  <div class="wrap">
+    <h2 class="sec-title">Fórum da comunidade</h2>
+    <p class="sec-sub">Dúvidas, suporte rápido e novidades. Tópicos fixados são da equipe.</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+      <div class="filters"><input type="text" id="forum-search" placeholder="Buscar no fórum..." oninput="renderTopics()"></div>
+      <button class="btn primary small" onclick="openTopicForm()">+ Novo tópico</button>
+    </div>
+    <div class="forum-list" id="topic-list"></div>
+  </div>
+</section>
+
+<!-- ============ VIEW: SUPORTE ============ -->
+<section class="view" id="view-suporte">
+  <div class="wrap" style="padding-bottom:50px">
+    <h2 class="sec-title">Suporte</h2>
+    <p class="sec-sub">Abra um ticket — respondemos na sua conta e no seu e-mail. <span id="support-contacts"></span></p>
+    <div class="frow" style="align-items:start">
+      <form class="modal" style="width:100%" onsubmit="return submitTicket(event)">
+        <div class="modal-body">
+          <div class="field"><label>SEU NOME</label><input id="tk-name"></div>
+          <div class="field"><label>E-MAIL</label><input id="tk-email" type="email"></div>
+          <div class="field"><label>ASSUNTO</label><input id="tk-subject" required placeholder="Ex.: problema com código do pedido BV-..."></div>
+          <div class="field"><label>MENSAGEM</label><textarea id="tk-body" required placeholder="Descreva o problema com detalhes..."></textarea></div>
+          <button class="btn primary block" type="submit">Enviar ticket</button>
+        </div>
+      </form>
+      <div>
+        <h3 style="margin-bottom:12px">Perguntas frequentes rápidas</h3>
+        <div class="faq-list" id="faq-mini"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ VIEW: FAQ ============ -->
+<section class="view" id="view-faq">
+  <div class="wrap" style="padding-bottom:50px">
+    <h2 class="sec-title">Perguntas frequentes</h2>
+    <p class="sec-sub">Tire suas dúvidas antes de comprar.</p>
+    <div class="faq-list" id="faq-list"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="foot-in">
+    <div>
+      <a class="logo" href="#" onclick="showView('loja');return false"><span class="logo-mark">◆</span><span id="logo-name-foot">BLACK<b>VAULT</b></span></a>
+      <p id="foot-tagline" style="margin-top:12px"></p>
+      <div class="paybadges"><span>💠 PIX MANUAL</span></div>
+    </div>
+    <div>
+      <h4>Loja</h4>
+      <a href="#produtos" onclick="showView('loja')">Todos os produtos</a>
+      <a href="#" onclick="showView('forum');return false">Fórum</a>
+      <a href="#" onclick="showView('suporte');return false">Suporte</a>
+      <a href="#" onclick="showView('faq');return false">FAQ</a>
+    </div>
+    <div>
+      <h4>Institucional</h4>
+      <a href="#" onclick="openText('about');return false">Sobre nós</a>
+      <a href="#" onclick="openText('terms');return false">Termos e garantia</a>
+      <a href="#" onclick="openOrders();return false">Meus pedidos</a>
+    </div>
+    <div>
+      <h4>Receba ofertas</h4>
+      <p>Promoções e cupons no seu e-mail, sem spam.</p>
+      <form class="news-form" onsubmit="return subscribeNews(event)">
+        <input id="news-email" type="email" required placeholder="Seu melhor e-mail">
+        <button class="btn primary small" type="submit">Assinar</button>
+      </form>
+      <p id="foot-contact" style="margin-top:14px"></p>
+    </div>
+  </div>
+  <div class="wrap" style="padding-bottom:26px"><p id="foot-copy" style="color:var(--muted2);font-size:12.5px"></p></div>
+</footer>
+
+<!-- Barra de abas inferior (só celular) -->
+<nav id="mobile-tabbar" aria-label="Navegação móvel">
+  <button class="mnav-btn active" data-nav="loja" onclick="showView('loja')">🏠<span>Loja</span></button>
+  <button class="mnav-btn" data-nav="forum" onclick="showView('forum')">💬<span>Fórum</span></button>
+  <button class="mnav-btn" data-nav="suporte" onclick="showView('suporte')">🎫<span>Suporte</span></button>
+  <button class="mnav-btn" data-nav="faq" onclick="showView('faq')">❓<span>FAQ</span></button>
+  <button class="mnav-btn" onclick="openCart()">🛒<span>Carrinho</span><span class="badge-dot" id="m-cart-dot" style="display:none">0</span></button>
+</nav>
+
+<div class="scrim" id="scrim" onclick="closeAll()"></div>
+
+<!-- Carrinho -->
+<aside class="drawer" id="cart-drawer">
+  <div class="drawer-head"><h2>🛒 Seu carrinho</h2><button class="xbtn" onclick="closeAll()">✕</button></div>
+  <div class="drawer-body" id="cart-items"></div>
+  <div class="drawer-foot">
+    <div style="display:flex;gap:8px">
+      <input id="coupon-input" placeholder="Cupom (ex.: VAULT10)" style="flex:1;background:#050506;border:1px solid var(--line);border-radius:10px;color:#fff;padding:10px 12px;outline:none;min-width:0">
+      <button class="btn small" onclick="applyCoupon()">Aplicar</button>
+    </div>
+    <div id="cart-totals"></div>
+    <button class="btn primary block" id="btn-checkout" onclick="openCheckout()">Finalizar compra</button>
+    <button class="btn ghost block" onclick="closeAll()">Continuar comprando</button>
+  </div>
+</aside>
+
+<!-- Modais genéricos -->
+<div class="overlay" id="modal-product"><div class="modal wide" id="product-detail"></div></div>
+<div class="overlay" id="modal-auth"><div class="modal" id="auth-box"></div></div>
+<div class="overlay" id="modal-checkout"><div class="modal wide" id="checkout-box"></div></div>
+<div class="overlay" id="modal-orders"><div class="modal wide" id="orders-box"></div></div>
+<div class="overlay" id="modal-topic"><div class="modal wide" id="topic-box"></div></div>
+<div class="overlay" id="modal-text"><div class="modal" id="text-box"></div></div>
+
+<div class="maintenance" id="maintenance">
+  <div>
+    <div style="font-size:64px;margin-bottom:14px">🔧</div>
+    <h1 style="font-size:30px;margin-bottom:10px">Loja em manutenção</h1>
+    <p style="color:var(--muted)">Estamos melhorando sua experiência. Volte em alguns minutos.</p>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script src="js/app.js"></script>
+</body>
+</html>

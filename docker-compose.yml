@@ -1,0 +1,36 @@
+services:
+  app:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/database.db
+      HOST: 0.0.0.0
+      PORT: "8080"
+      TRUST_PROXY: "1"
+    volumes:
+      - ./data:/data
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  # HTTPS automático com domínio próprio (DNS A apontando p/ o VPS):
+  #   docker compose --profile proxy up -d --build
+  caddy:
+    image: caddy:2
+    profiles: ["proxy"]
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

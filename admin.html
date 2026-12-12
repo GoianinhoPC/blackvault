@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-accent="violet">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — BLACKVAULT</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+
+<!-- LOGIN -->
+<div class="login-wrap" id="admin-login">
+  <div class="login-card">
+    <div class="logo" style="justify-content:center;margin-bottom:8px"><span class="logo-mark">◆</span><span>BLACK<b>VAULT</b></span></div>
+    <p style="text-align:center;color:var(--muted);font-size:13.5px;margin-bottom:22px">Painel do administrador</p>
+    <form onsubmit="return doAdminLogin(event)">
+      <div class="field"><label>E-MAIL ADMIN</label><input id="lg-email" type="email" required placeholder="admin@blackvault.gg"></div>
+      <div class="field"><label>SENHA</label><input id="lg-pass" type="password" required placeholder="••••••••"></div>
+      <button class="btn primary block" type="submit">Entrar no painel</button>
+    </form>
+    <p class="disc" style="text-align:center;margin-top:16px">Padrão: admin@blackvault.gg / admin123<br>Troque a senha em “Minha conta”.</p>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="admin-shell" id="admin-app" style="display:none">
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-mark">◆</span><span>BLACK<b>VAULT</b></span></div>
+    <nav class="side-nav" id="side-nav"></nav>
+    <div style="padding:14px 8px 0;color:var(--muted2);font-size:12px;line-height:1.6" id="side-foot"></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1 id="page-title">Dashboard</h1><div class="sub" id="page-sub">Visão geral da loja</div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <a class="btn small ghost" href="/" target="_blank">↗ Ver loja</a>
+        <span class="user-chip" id="admin-chip"></span>
+        <button class="btn small danger" onclick="adminLogout()">Sair</button>
+      </div>
+    </div>
+    <div id="warn-slot"></div>
+
+    <section class="admin-view" id="view-dashboard"></section>
+    <section class="admin-view" id="view-products"></section>
+    <section class="admin-view" id="view-categories"></section>
+    <section class="admin-view" id="view-keys"></section>
+    <section class="admin-view" id="view-orders"></section>
+    <section class="admin-view" id="view-coupons"></section>
+    <section class="admin-view" id="view-users"></section>
+    <section class="admin-view" id="view-reviews"></section>
+    <section class="admin-view" id="view-banners"></section>
+    <section class="admin-view" id="view-faqs"></section>
+    <section class="admin-view" id="view-forum"></section>
+    <section class="admin-view" id="view-tickets"></section>
+    <section class="admin-view" id="view-newsletter"></section>
+    <section class="admin-view" id="view-reports"></section>
+    <section class="admin-view" id="view-settings"></section>
+    <section class="admin-view" id="view-account"></section>
+    <section class="admin-view" id="view-audit"></section>
+    <section class="admin-view" id="view-security"></section>
+    <section class="admin-view" id="view-system"></section>
+  </main>
+</div>
+
+<div class="overlay" id="admin-modal"><div class="modal wide" id="admin-modal-box"></div></div>
+<div id="toasts"></div>
+<script src="js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Blueprint Render (New Web Service a partir deste render.yaml num repo GitHub)
+# Requer plano com disco persistente p/ o SQLite não sumir a cada deploy.
+services:
+  - type: web
+    name: blackvault
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_PATH
+        value: /var/data/database.db
+      - key: TRUST_PROXY
+        value: "1"
+      - key: HOST
+        value: 0.0.0.0
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

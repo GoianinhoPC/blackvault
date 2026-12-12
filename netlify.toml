@@ -1,0 +1,14 @@
+# Netlify: publica SOMENTE a parte estática (vitrine visual).
+# O backend (server.py + SQLite) NÃO roda no Netlify — login, carrinho,
+# checkout Pix e painel admin precisam de um host com Python
+# (local, VPS, Render/Railway/Fly) ou de port para Netlify Functions + banco externo.
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
