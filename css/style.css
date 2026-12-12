@@ -143,7 +143,7 @@ section.view{display:none}section.view.active{display:block}
 .codebox button{background:var(--panel2);border:1px solid var(--line2);color:#fff;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;flex:none}
 .pill-status{font-size:11px;font-weight:900;padding:4px 9px;border-radius:99px;letter-spacing:.04em}
 .st-pending{background:#2a2206;color:#facc15}.st-paid{background:#0b2a3d;color:#38bdf8}.st-delivered{background:#06281a;color:#4ade80}
-.st-canceled{background:#2a2a2e;color:#a1a1aa}.st-refunded{background:#2d0d0d;color:#f87171}
+.st-canceled{background:#2a2a2e;color:#a1a1aa}.st-refunded{background:#2d0d0d;color:#f87171}.st-shipped{background:#3b0764;color:#c084fc}
 .order-card{border:1px solid var(--line);background:#050506;border-radius:14px;padding:16px;margin-bottom:12px}
 .order-card .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
 
@@ -187,6 +187,19 @@ footer{border-top:1px solid var(--line);background:#020203;margin-top:20px}
 .notif-panel .nitem{padding:13px 16px;border-bottom:1px solid var(--line)}
 .notif-panel .nitem.unread{background:var(--accent-soft)}
 .disc{font-size:11.5px;color:var(--muted2);margin-top:8px}
+
+/* Minha garagem (seletor de veículo) */
+.finder{grid-column:1/-1;background:linear-gradient(160deg,var(--panel2),#050506);border:1px solid var(--line2);border-radius:18px;padding:18px 20px}
+.finder-head{font-size:17px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.finder-grid{display:grid;grid-template-columns:130px 1fr 1.3fr 110px auto auto;gap:9px}
+.finder-grid select{background:#050506;border:1px solid var(--line);border-radius:11px;color:var(--txt);padding:11px 12px;font-size:14px;outline:none;min-width:0}
+.finder-grid select:focus{border-color:var(--accent)}
+@media(max-width:900px){.finder-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.finder-grid{grid-template-columns:1fr 1fr}.finder-grid .btn{width:100%}}
+.spec-row{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.spec-row span:first-child{color:var(--muted2);font-weight:700}
+.compat-ok{background:#06281a;border:1px solid #14532d;color:#86efac;border-radius:12px;padding:12px 15px;font-weight:800;font-size:13.5px;margin:12px 0}
+.compat-no{background:#2d0d0d;border:1px solid #5b1a1a;color:#fca5a5;border-radius:12px;padding:12px 15px;font-weight:800;font-size:13.5px;margin:12px 0}
 
 /* Barra de abas inferior — só no celular (experiência diferente do PC) */
 #mobile-tabbar{display:none}

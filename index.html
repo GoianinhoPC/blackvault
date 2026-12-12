@@ -46,6 +46,20 @@
         </div>
         <div class="hero-stats" id="hero-stats"></div>
       </div>
+      <div class="finder" id="finder">
+        <div class="finder-head">🔧 <b>Minha garagem</b> <span id="garage-current" style="color:var(--accent2);font-weight:800"></span></div>
+        <div class="finder-grid">
+          <select id="fv-type" onchange="finderChanged()" aria-label="Tipo de veículo">
+            <option value="carro">🚗 Carro</option><option value="moto">🏍️ Moto</option>
+          </select>
+          <select id="fv-make" onchange="finderChanged()" aria-label="Marca"></select>
+          <select id="fv-model" onchange="finderChanged()" aria-label="Modelo"></select>
+          <select id="fv-year" aria-label="Ano"></select>
+          <button class="btn primary" onclick="applyGarage()">Buscar peças</button>
+          <button class="btn ghost" onclick="clearGarage()">Limpar</button>
+        </div>
+        <p class="disc" style="margin-top:8px">Selecione seu veículo e veja só peças compatíveis (com selo ✓/✗ em cada produto).</p>
+      </div>
       <div class="hero-card" id="hero-card"></div>
     </div>
   </div>
@@ -56,13 +70,17 @@
       <div class="cats" id="cat-pills"></div>
       <div class="filters">
         <select id="f-type" onchange="renderProducts()">
-          <option value="">Todos os tipos</option>
-          <option value="skin">Skins & Itens</option>
-          <option value="steam_code">Códigos Steam</option>
-          <option value="gift_card">Gift Cards</option>
-          <option value="subscription">Assinaturas</option>
-          <option value="gems">Moedas & Gemas</option>
-          <option value="software">Software</option>
+          <option value="">Carro e moto</option>
+          <option value="carro">🚗 Somente carro</option>
+          <option value="moto">🏍️ Somente moto</option>
+          <option value="ambos">🔧 Universais (ambos)</option>
+        </select>
+        <select id="f-condition" onchange="renderProducts()">
+          <option value="">Qualquer condição</option>
+          <option value="nova">Nova</option>
+          <option value="original">Original</option>
+          <option value="usada">Usada</option>
+          <option value="recondicionada">Recondicionada</option>
         </select>
         <select id="f-platform" onchange="renderProducts()"><option value="">Todas as plataformas</option></select>
         <select id="f-sort" onchange="renderProducts()">

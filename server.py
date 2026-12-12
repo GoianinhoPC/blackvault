@@ -84,6 +84,9 @@ CREATE TABLE IF NOT EXISTS products(
   image_url TEXT DEFAULT '', download_url TEXT DEFAULT '', emoji TEXT DEFAULT '◆', gradient TEXT DEFAULT '#7c3aed,#111827',
   badge TEXT DEFAULT '', featured INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
   delivery TEXT NOT NULL DEFAULT 'auto_code', manual_stock INTEGER NOT NULL DEFAULT 0,
+  sku TEXT DEFAULT '', oem TEXT DEFAULT '', brand TEXT DEFAULT '', condition TEXT DEFAULT 'nova',
+  warranty_months INTEGER DEFAULT 3, weight_kg REAL DEFAULT 0, vehicle_type TEXT DEFAULT 'ambos',
+  compatibility TEXT DEFAULT '', install_note TEXT DEFAULT '',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS product_keys(
   id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, code TEXT NOT NULL,
@@ -96,6 +99,8 @@ CREATE TABLE IF NOT EXISTS orders(
   payment_method TEXT DEFAULT 'pix', coupon_code TEXT DEFAULT '', coupon_counted INTEGER NOT NULL DEFAULT 0,
   pix_confirmed INTEGER NOT NULL DEFAULT 0,
   balance_used INTEGER NOT NULL DEFAULT 0, delivery_note TEXT DEFAULT '', admin_note TEXT DEFAULT '',
+  shipping_cents INTEGER NOT NULL DEFAULT 0, shipping_method TEXT DEFAULT '', shipping_address TEXT DEFAULT '',
+  tracking_code TEXT DEFAULT '',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS order_items(
   id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, product_id INTEGER DEFAULT 0,
@@ -140,6 +145,10 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT DEFAULT '')
 CREATE TABLE IF NOT EXISTS notifications(
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT DEFAULT '',
   body TEXT DEFAULT '', is_read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS addresses(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, label TEXT DEFAULT 'Casa',
+  cep TEXT DEFAULT '', street TEXT DEFAULT '', number TEXT DEFAULT '', complement TEXT DEFAULT '',
+  district TEXT DEFAULT '', city TEXT DEFAULT '', uf TEXT DEFAULT '', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER DEFAULT 0, action TEXT DEFAULT '',
   details TEXT DEFAULT '', created_at TEXT NOT NULL);
@@ -156,19 +165,19 @@ CREATE TABLE IF NOT EXISTS blocked_ips(
 """
 
 DEFAULT_SETTINGS = {
-    "store_name": "BLACKVAULT", "tagline": "Produtos digitais com entrega imediata",
-    "hero_title": "Skins, códigos e gift cards. Entrega em segundos.",
-    "hero_sub": "Loja digital 24h: pague, receba o código na hora e jogue. Sem espera, sem enrolação.",
-    "announcement_text": "Semana Black: cupom VAULT10 = 10% OFF em códigos Steam selecionados",
+    "store_name": "BLACKVAULT PARTS", "tagline": "Peças para moto e carro com entrega rápida",
+    "hero_title": "Peças pro seu carro e sua moto. No Pix, sem enrolação.",
+    "hero_sub": "Autopeças e peças de moto originais e paralelas com garantia: ache pelo seu veículo, pague no Pix e receba em casa.",
+    "announcement_text": "Frete grátis em pedidos acima de R$ 299 • Pix manual com confirmação em minutos",
     "announcement_on": "1", "maintenance_on": "0", "store_open": "1",
     "registrations_open": "1", "coupons_enabled": "1", "reviews_enabled": "1", "forum_enabled": "1",
     "currency_symbol": "R$", "pix_key": "loja@blackvault.gg",
     "support_email": "suporte@blackvault.gg", "support_whatsapp": "+55 11 99999-0000",
-    "about_text": "A BLACKVAULT é uma loja brasileira de produtos digitais: skins verificadas, códigos Steam originais, gift cards e assinaturas com entrega automática ou assistida.",
-    "terms_text": "Produtos digitais são entregues automaticamente após a confirmação do pagamento simulado. Códigos utilizados não são reembolsáveis. Em caso de defeito do código, nosso suporte troca ou reembolsa.",
+    "about_text": "A BLACKVAULT PARTS é uma loja brasileira de autopeças e peças para motos: peças originais, genuínas e paralelas das principais marcas, com garantia e envio para todo o Brasil.",
+    "terms_text": "Pagamento somente via Pix manual: após a confirmação do recebimento pela loja, separamos e enviamos em até 1 dia útil com rastreio. Peças lacradas e sem uso podem ser devolvidas em até 7 dias corridos. Peças instaladas seguem a garantia contra defeitos de fabricação informada em cada produto.",
     "footer_text": "© BLACKVAULT — Todos os direitos reservados. Loja demonstrativa em servidor local.",
-    "seo_title": "BLACKVAULT — Skins, Códigos Steam e Gift Cards",
-    "seo_desc": "Produtos digitais com entrega imediata: skins de jogos, códigos Steam, gift cards, assinaturas e software.",
+    "seo_title": "BLACKVAULT PARTS — Peças para Moto e Carro",
+    "seo_desc": "Autopeças e peças de moto com garantia: freios, suspensão, motor, elétrica e mais. Pague no Pix e receba em casa.",
     "accent_color": "violet", "low_stock_threshold": "3", "min_checkout_cents": "0",
     "pay_pix_enabled": "1", "pay_card_enabled": "0", "pay_boleto_enabled": "0", "pay_balance_enabled": "0",
     "sec_rate_enabled": "1", "sec_rate_per_min": "120",
@@ -176,6 +185,8 @@ DEFAULT_SETTINGS = {
     "sec_auto_block": "1", "sec_block_scanners": "1",
     "sec_block_scraping": "1", "sec_block_massassign": "1",
     "sec_allowed_hosts": "localhost,127.0.0.1", "sec_file_hashes": "", "sec_integrity_at": "",
+    "store_uf": "SP", "ship_free_above_cents": "29900",
+    "ship_pac_base_cents": "1490", "ship_sedex_base_cents": "2490", "ship_truck_base_cents": "1990",
     "default_admin_notice": "1",
 }
 
@@ -235,12 +246,18 @@ def seed_if_empty(conn):
     make_user("Marina Skins", "marina@demo.gg", "cliente123", "customer", 0)
 
     cats = [
-        ("Skins & Itens", "skins-itens", "🗡️", "#a855f7"),
-        ("Códigos Steam", "codigos-steam", "🎮", "#38bdf8"),
-        ("Gift Cards", "gift-cards", "💳", "#f59e0b"),
-        ("Assinaturas", "assinaturas", "👑", "#ec4899"),
-        ("Moedas & Gemas", "moedas-gemas", "💎", "#22d3ee"),
-        ("Software", "software", "💻", "#34d399"),
+        ("Motor e Injeção", "motor-e-injecao", "🔧", "#7c3aed"),
+        ("Freios", "freios", "🛑", "#dc2626"),
+        ("Suspensão e Direção", "suspensao-e-direcao", "🌀", "#0891b2"),
+        ("Elétrica e Bateria", "eletrica-e-bateria", "🔋", "#f59e0b"),
+        ("Filtros e Óleos", "filtros-e-oleos", "🛢️", "#eab308"),
+        ("Transmissão e Embreagem", "transmissao", "⚙️", "#8b5cf6"),
+        ("Arrefecimento", "arrefecimento", "🌡️", "#22d3ee"),
+        ("Escape", "escape", "💨", "#94a3b8"),
+        ("Rodas e Pneus", "rodas-e-pneus", "🛞", "#64748b"),
+        ("Lataria e Acessórios", "lataria-e-acessorios", "✨", "#ec4899"),
+        ("Peças de Moto", "pecas-de-moto", "🏍️", "#f97316"),
+        ("Som e Multimídia", "som-e-multimidia", "🔊", "#34d399"),
     ]
     cat_ids = []
     for i, (name, slug, icon, color) in enumerate(cats):
@@ -254,19 +271,20 @@ def seed_if_empty(conn):
     conn.execute("INSERT INTO coupons(code,discount_type,value,min_cents,max_uses,active,created_at) VALUES('PRIMEIRA5','fixed',500,0,0,1,?)", (ts,))
 
     faqs = [
-        ("Como recebo meu código?", "Produtos com entrega automática aparecem na tela de confirmação e na sua área de pedidos assim que o pagamento é aprovado. Guarde o código: ele também fica salvo no histórico."),
-        ("Posso pagar com Pix?", "Sim — Pix manual: no checkout mostramos a chave e o código do pedido; você paga no seu app do banco e clica em 'Já fiz o Pix'. O pedido fica pendente até nossa equipe confirmar o recebimento e liberar a entrega (normalmente em minutos no horário comercial). É o único método de pagamento da loja."),
-        ("E se o código vier errado?", "Fale com o suporte pela área de Suporte do site. Código defeituoso é trocado ou reembolsado."),
-        ("Skins são entregues como?", "Skins e itens com entrega assistida são enviados pela nossa equipe para a sua conta/plataforma em até 30 minutos no horário comercial, com confirmação no seu pedido."),
-        ("Vocês vendem para outros países?", "Códigos Steam e gift cards marcados como Global funcionam na maioria das regiões. Confira sempre a plataforma e a região no anúncio do produto."),
+        ("Como sei se a peça serve no meu veículo?", "Use o seletor 'Minha garagem' no topo da loja (tipo, marca, modelo e ano) ou confira a tabela de compatibilidade na página do produto. Na dúvida, fale com o suporte informando placa/ano/modelo antes de comprar."),
+        ("Como funciona o pagamento no Pix?", "No checkout mostramos a chave Pix e o código do pedido. Pague no app do seu banco, clique em 'Já fiz o Pix' e aguarde: nossa equipe confirma o recebimento (minutos em horário comercial) e libera o envio."),
+        ("Qual o prazo de entrega?", "Após a confirmação do Pix, separamos e enviamos em até 1 dia útil. O prazo dos Correios/transportadora aparece no cálculo de frete do checkout e o rastreio fica no seu pedido."),
+        ("A peça tem garantia?", "Sim. Peças novas têm garantia mínima de 3 meses (conforme o produto). Peças usadas/recondicionadas são identificadas no anúncio com sua garantia própria. Defeito de fabricação entra na troca sem custo."),
+        ("Posso devolver se não servir?", "Pode: peça lacrada e sem uso pode ser devolvida em até 7 dias corridos (CDC). É só abrir um ticket em Suporte com o número do pedido."),
+        ("Vocês têm frete grátis?", "Sim — pedidos acima do valor definido nas configurações da loja têm frete PAC grátis. O cálculo aparece na hora no checkout, pelo seu CEP."),
     ]
     for i, (q, a) in enumerate(faqs):
         conn.execute("INSERT INTO faqs(question,answer,sort) VALUES(?,?,?)", (q, a, i))
 
     conn.execute("INSERT INTO banners(title,subtitle,cta_text,cta_link,gradient,sort) VALUES(?,?,?,?,?,?)",
-                 ("Semana Black Vault", "Até 50% OFF em códigos Steam e gift cards selecionados.", "Ver ofertas", "#ofertas", "#7c3aed,#000000", 0))
+                 ("Semana de Freios e Suspensão", "Pastilhas, amortecedores e kits com até 30% OFF. Confira a compatibilidade pelo seu veículo.", "Ver ofertas", "#produtos", "#7c3aed,#000000", 0))
     conn.execute("INSERT INTO banners(title,subtitle,cta_text,cta_link,gradient,sort) VALUES(?,?,?,?,?,?)",
-                 ("Entrega em segundos", "Códigos automáticos direto no seu pedido, 24h por dia.", "Comprar agora", "#produtos", "#0ea5e9,#000000", 1))
+                 ("Envio rápido p/ todo o Brasil", "Postagem em até 1 dia útil após confirmar o Pix, com rastreio no pedido.", "Comprar agora", "#produtos", "#0ea5e9,#000000", 1))
 
     conn.commit()
 
@@ -284,6 +302,17 @@ def init_db():
     icols = [r[1] for r in conn.execute("PRAGMA table_info(order_items)").fetchall()]
     if "download_url" not in icols:
         conn.execute("ALTER TABLE order_items ADD COLUMN download_url TEXT DEFAULT ''")
+    for _col, _decl in [("sku", "TEXT DEFAULT ''"), ("oem", "TEXT DEFAULT ''"), ("brand", "TEXT DEFAULT ''"),
+                        ("condition", "TEXT DEFAULT 'nova'"), ("warranty_months", "INTEGER DEFAULT 3"),
+                        ("weight_kg", "REAL DEFAULT 0"), ("vehicle_type", "TEXT DEFAULT 'ambos'"),
+                        ("compatibility", "TEXT DEFAULT ''"), ("install_note", "TEXT DEFAULT ''")]:
+        if _col not in pcols:
+            conn.execute(f"ALTER TABLE products ADD COLUMN {_col} {_decl}")
+    ocols = [r[1] for r in conn.execute("PRAGMA table_info(orders)").fetchall()]
+    for _col, _decl in [("shipping_cents", "INTEGER NOT NULL DEFAULT 0"), ("shipping_method", "TEXT DEFAULT ''"),
+                        ("shipping_address", "TEXT DEFAULT ''"), ("tracking_code", "TEXT DEFAULT ''")]:
+        if _col not in ocols:
+            conn.execute(f"ALTER TABLE orders ADD COLUMN {_col} {_decl}")
     scols = [r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()]
     if "ip" not in scols:
         conn.execute("ALTER TABLE sessions ADD COLUMN ip TEXT DEFAULT ''")
@@ -323,6 +352,86 @@ def product_stock(conn, p):
     return int(p["manual_stock"] or 0)
 
 
+
+# ---------------------------------------------------------------- frete (simulado por UF/peso)
+_UF_RANGES = [
+    (1000000, 19999999, "SP"), (20000000, 28999999, "RJ"), (29000000, 29999999, "ES"),
+    (30000000, 39999999, "MG"), (40000000, 48999999, "BA"), (49000000, 49999999, "SE"),
+    (50000000, 56999999, "PE"), (57000000, 57999999, "AL"), (58000000, 58999999, "PB"),
+    (59000000, 59999999, "RN"), (60000000, 63999999, "CE"), (64000000, 64999999, "PI"),
+    (65000000, 65999999, "MA"), (66000000, 68899999, "PA"), (68900000, 68999999, "AP"),
+    (69000000, 69299999, "AM"), (69300000, 69399999, "RR"), (69400000, 69899999, "AM"),
+    (69900000, 69999999, "AC"), (70000000, 72799999, "DF"), (72800000, 76799999, "GO"),
+    (76800000, 76999999, "RO"), (77000000, 77999999, "TO"), (78000000, 78899999, "MT"),
+    (79000000, 79999999, "MS"), (80000000, 87999999, "PR"), (88000000, 89999999, "SC"),
+    (90000000, 99999999, "RS"),
+]
+_UF_REGION = {}
+for _uf in "SP RJ MG ES".split(): _UF_REGION[_uf] = "Sudeste"
+for _uf in "PR SC RS".split(): _UF_REGION[_uf] = "Sul"
+for _uf in "GO MT MS DF".split(): _UF_REGION[_uf] = "Centro-Oeste"
+for _uf in "BA SE PE AL PB RN CE PI MA".split(): _UF_REGION[_uf] = "Nordeste"
+for _uf in "PA AP AM RR AC RO TO".split(): _UF_REGION[_uf] = "Norte"
+_REGION_DIST = {frozenset(("Sudeste", "Sul")): 1.4, frozenset(("Sudeste", "Centro-Oeste")): 1.5,
+                frozenset(("Sudeste", "Nordeste")): 1.9, frozenset(("Sudeste", "Norte")): 2.2,
+                frozenset(("Sul", "Centro-Oeste")): 1.6, frozenset(("Sul", "Nordeste")): 2.1,
+                frozenset(("Sul", "Norte")): 2.4, frozenset(("Centro-Oeste", "Nordeste")): 1.7,
+                frozenset(("Centro-Oeste", "Norte")): 1.9, frozenset(("Nordeste", "Norte")): 1.5}
+
+
+def cep_to_uf(cep_digits):
+    try:
+        n = int(cep_digits)
+    except Exception:
+        return None
+    for ini, fim, uf in _UF_RANGES:
+        if ini <= n <= fim:
+            return uf
+    return None
+
+
+def _dist_factor(origin_uf, dest_uf):
+    if origin_uf == dest_uf:
+        return 1.0
+    ro, rd = _UF_REGION.get(origin_uf, "Sudeste"), _UF_REGION.get(dest_uf, "Sudeste")
+    if ro == rd:
+        return 1.25
+    return _REGION_DIST.get(frozenset((ro, rd)), 2.0)
+
+
+def quote_shipping(conn, cep_digits, weight_kg, subtotal_cents):
+    """Frete simulado por UF de destino + peso (sem API dos Correios). Retorna (uf, [opções])."""
+    dest_uf = cep_to_uf(cep_digits)
+    if not dest_uf:
+        raise ValueError("CEP não reconhecido. Confira o CEP informado.")
+    settings = get_settings(conn)
+    origin_uf = (settings.get("store_uf") or "SP").upper()
+    factor = _dist_factor(origin_uf, dest_uf)
+    extra_days = int(round((factor - 1.0) * 4))
+    w = max(0.3, float(weight_kg or 1))
+    free_above = int(settings.get("ship_free_above_cents") or 0)
+    methods = [
+        ("pac", "PAC Econômico", int(settings.get("ship_pac_base_cents") or 1490), 300, 5, 12),
+        ("sedex", "SEDEX Expresso", int(settings.get("ship_sedex_base_cents") or 2490), 550, 2, 5),
+        ("transportadora", "Transportadora", int(settings.get("ship_truck_base_cents") or 1990), 450, 3, 8),
+    ]
+    options = []
+    for code, label, base, per_kg, dmin, dmax in methods:
+        price = int(round((base + w * per_kg) * factor))
+        free = code == "pac" and free_above > 0 and int(subtotal_cents or 0) >= free_above
+        options.append({"method": code, "label": label, "price_cents": 0 if free else price,
+                        "days_min": dmin + extra_days, "days_max": dmax + extra_days, "free": free})
+    return dest_uf, options
+
+
+def _parse_compat(raw):
+    try:
+        v = json.loads(raw or "[]")
+        return v if isinstance(v, list) else []
+    except Exception:
+        return []
+
+
 def serialize_product(conn, p, ratings=None, include_download=False):
     stock = product_stock(conn, p)
     if ratings is None:
@@ -338,9 +447,26 @@ def serialize_product(conn, p, ratings=None, include_download=False):
         "has_download": bool(p["download_url"]) if "download_url" in p.keys() else False,
         "featured": p["featured"], "active": p["active"], "delivery": p["delivery"],
         "manual_stock": p["manual_stock"], "stock": stock,
+        "sku": (p["sku"] or "") if "sku" in p.keys() else "",
+        "oem": (p["oem"] or "") if "oem" in p.keys() else "",
+        "brand": (p["brand"] or "") if "brand" in p.keys() else "",
+        "condition": (p["condition"] or "nova") if "condition" in p.keys() else "nova",
+        "warranty_months": int(p["warranty_months"] or 3) if "warranty_months" in p.keys() else 3,
+        "weight_kg": float(p["weight_kg"] or 0) if "weight_kg" in p.keys() else 0,
+        "vehicle_type": (p["vehicle_type"] or "ambos") if "vehicle_type" in p.keys() else "ambos",
+        "install_note": (p["install_note"] or "") if "install_note" in p.keys() else "",
+        "compatibility": _parse_compat(p["compatibility"]) if "compatibility" in p.keys() else [],
         "rating_avg": round(float(ratings[0] or 0), 1), "rating_count": int(ratings[1] or 0),
         "created_at": p["created_at"],
     }
+
+
+def _parse_addr(raw):
+    try:
+        v = json.loads(raw or "null")
+        return v if isinstance(v, dict) else None
+    except Exception:
+        return None
 
 
 def serialize_order(conn, o, include_codes_for_admin=False):
@@ -363,6 +489,10 @@ def serialize_order(conn, o, include_codes_for_admin=False):
         "pix_confirmed": bool(o["pix_confirmed"]) if "pix_confirmed" in o.keys() else False,
         "pix_key": get_settings(conn).get("pix_key", "") if is_pix_pending else "",
         "coupon_code": o["coupon_code"], "delivery_note": o["delivery_note"], "admin_note": o["admin_note"],
+        "shipping_cents": int(o["shipping_cents"] or 0) if "shipping_cents" in o.keys() else 0,
+        "shipping_method": (o["shipping_method"] or "") if "shipping_method" in o.keys() else "",
+        "tracking_code": (o["tracking_code"] or "") if "tracking_code" in o.keys() else "",
+        "address": _parse_addr(o["shipping_address"]) if "shipping_address" in o.keys() else None,
         "created_at": o["created_at"], "updated_at": o["updated_at"], "items": out_items,
     }
 
@@ -394,6 +524,7 @@ def process_delivery(conn, order):
     """Entrega códigos automáticos / baixa estoque manual. Retorna True se entregou tudo."""
     items = conn.execute("SELECT * FROM order_items WHERE order_id=? ORDER BY id", (order["id"],)).fetchall()
     all_done = True
+    has_physical = False
     notes = []
     for it in items:
         prod = conn.execute("SELECT * FROM products WHERE id=?", (it["product_id"],)).fetchone()
@@ -428,6 +559,20 @@ def process_delivery(conn, order):
                 continue
             conn.execute("UPDATE order_items SET delivered_text=? WHERE id=?", ("\n".join(codes), it["id"]))
             conn.execute("UPDATE products SET updated_at=? WHERE id=?", (now_iso(), prod["id"]))
+        elif prod["delivery"] == "physical":
+            # Peça física: baixa estoque na confirmação do Pix, mas NÃO entrega —
+            # fica 'paid' aguardando envio (admin marca enviado->entregue).
+            has_physical = True
+            if it["manual_consumed"]:
+                continue
+            cur = conn.execute(
+                "UPDATE products SET manual_stock = manual_stock - ? WHERE id=? AND manual_stock >= ?",
+                (it["qty"], prod["id"], it["qty"]))
+            if cur.rowcount != 1:
+                all_done = False
+                notes.append(f"Estoque insuficiente para '{it['name']}'")
+                continue
+            conn.execute("UPDATE order_items SET manual_consumed=1 WHERE id=?", (it["id"],))
         else:
             if it["manual_consumed"]:
                 continue
@@ -445,14 +590,17 @@ def process_delivery(conn, order):
                 continue
             conn.execute("UPDATE order_items SET manual_consumed=1, delivered_text='Entrega assistida pela equipe' WHERE id=?", (it["id"],))
     order2 = conn.execute("SELECT * FROM orders WHERE id=?", (order["id"],)).fetchone()
-    if all_done:
+    if all_done and not has_physical:
         conn.execute("UPDATE orders SET status='delivered', delivery_note='Produtos entregues', updated_at=? WHERE id=?",
                      (now_iso(), order["id"]))
         notify(conn, order2["user_id"], "✅ Pagamento aprovado — pedido liberado!",
                f"Pagamento do pedido {order2['code']} aprovado! Seu produto já está liberado: baixe pelo link e confira sua key em Meus pedidos.")
     else:
+        note = "; ".join(notes) or ("Aguardando envio — estamos separando sua peça" if has_physical else "Aguardando entrega")
         conn.execute("UPDATE orders SET status='paid', delivery_note=?, updated_at=? WHERE id=?",
-                     ("; ".join(notes) or "Aguardando entrega", now_iso(), order["id"]))
+                     (note, now_iso(), order["id"]))
+        notify(conn, order2["user_id"], "✅ Pagamento aprovado!",
+               f"Pagamento do pedido {order2['code']} aprovado! {note}. Acompanhe em Meus pedidos.")
     return all_done
 
 
@@ -1160,6 +1308,14 @@ class Handler(server.BaseHTTPRequestHandler):
                     self.send_json(200, {"ok": True})
                 return
 
+            if path == "/api/addresses/my":
+                user = self.require_user(conn)
+                if not user:
+                    return
+                rows = conn.execute("SELECT * FROM addresses WHERE user_id=? ORDER BY id DESC", (user["id"],)).fetchall()
+                self.send_json(200, {"addresses": [dict(r) for r in rows]})
+                return
+
             if path == "/api/orders/my":
                 user = self.require_user(conn)
                 if not user:
@@ -1599,6 +1755,39 @@ class Handler(server.BaseHTTPRequestHandler):
                 return
 
             # ----- loja: carrinho/checkout -----
+            if path == "/api/shipping/quote":
+                data = self.body()
+                cep_digits = re.sub(r"\D", "", str(data.get("cep") or ""))
+                if len(cep_digits) != 8:
+                    self.error(400, "Informe um CEP válido com 8 dígitos.")
+                    return
+                items_in = data.get("items") or []
+                if not items_in:
+                    self.error(400, "Carrinho vazio.")
+                    return
+                weight = 0.0
+                subtotal_q = 0
+                for it in items_in:
+                    try:
+                        pid = int(it.get("product_id") or 0); qty = max(1, min(50, int(it.get("qty") or 1)))
+                    except Exception:
+                        continue
+                    prod = conn.execute("SELECT * FROM products WHERE id=? AND active=1", (pid,)).fetchone()
+                    if not prod:
+                        self.error(400, "Produto indisponível para cálculo de frete.")
+                        return
+                    w = float(prod["weight_kg"] or 0) if "weight_kg" in prod.keys() else 0
+                    weight += (w if w > 0 else 1.0) * qty
+                    subtotal_q += prod["price_cents"] * qty
+                try:
+                    uf_q, options = quote_shipping(conn, cep_digits, weight, subtotal_q)
+                except ValueError as e:
+                    self.error(400, str(e))
+                    return
+                self.send_json(200, {"cep": cep_digits[:5] + "-" + cep_digits[5:], "uf": uf_q,
+                                     "weight_kg": round(weight, 2), "options": options})
+                return
+
             if path == "/api/orders/checkout":
                 user = self.require_user(conn)
                 if not user:
@@ -1663,11 +1852,63 @@ class Handler(server.BaseHTTPRequestHandler):
                 if method != "pix":
                     self.error(400, "Forma de pagamento indisponível. Nesta loja o pagamento é somente via Pix manual.")
                     return
+                # Endereço + frete (obrigatório quando há item físico)
+                has_physical = any(pp["delivery"] == "physical" for pp, _q in lines)
+                shipping_cents = 0
+                ship_method = ""
+                addr_snapshot = ""
+                if has_physical:
+                    addr_obj = None
+                    if data.get("address_id"):
+                        arow = conn.execute("SELECT * FROM addresses WHERE id=? AND user_id=?",
+                                            (int(data["address_id"]), user["id"])).fetchone()
+                        if not arow:
+                            self.error(400, "Endereço salvo não encontrado.")
+                            return
+                        addr_obj = dict(arow)
+                    elif isinstance(data.get("address"), dict):
+                        ain = data["address"]
+                        addr_obj = {
+                            "label": str(ain.get("label") or "Casa")[:40],
+                            "cep": re.sub(r"\D", "", str(ain.get("cep") or "")),
+                            "street": str(ain.get("street") or "").strip()[:120],
+                            "number": str(ain.get("number") or "").strip()[:20],
+                            "complement": str(ain.get("complement") or "").strip()[:60],
+                            "district": str(ain.get("district") or "").strip()[:60],
+                            "city": str(ain.get("city") or "").strip()[:80],
+                            "uf": str(ain.get("uf") or "").strip().upper()[:2],
+                        }
+                        if len(addr_obj["cep"]) != 8 or not addr_obj["street"] or not addr_obj["number"] or not addr_obj["city"] or len(addr_obj["uf"]) != 2:
+                            self.error(400, "Preencha CEP, rua, número, cidade e UF para a entrega.")
+                            return
+                        if data.get("save_address"):
+                            conn.execute(
+                                "INSERT INTO addresses(user_id,label,cep,street,number,complement,district,city,uf,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                (user["id"], addr_obj["label"], addr_obj["cep"], addr_obj["street"], addr_obj["number"],
+                                 addr_obj["complement"], addr_obj["district"], addr_obj["city"], addr_obj["uf"], now_iso()))
+                    else:
+                        self.error(400, "Informe o endereço de entrega para finalizar.")
+                        return
+                    weight_q = sum(((float(pp["weight_kg"] or 0) if "weight_kg" in pp.keys() and float(pp["weight_kg"] or 0) > 0 else 1.0) * qq) for pp, qq in lines)
+                    try:
+                        uf_q, options_q = quote_shipping(conn, addr_obj["cep"], weight_q, subtotal)
+                    except ValueError as e:
+                        self.error(400, str(e))
+                        return
+                    ship_method = str(data.get("shipping_method") or "pac")
+                    chosen = next((o for o in options_q if o["method"] == ship_method), None)
+                    if not chosen:
+                        self.error(400, "Método de frete inválido.")
+                        return
+                    shipping_cents = int(chosen["price_cents"])
+                    total = total + shipping_cents
+                    addr_snapshot = json.dumps({**addr_obj, "uf": addr_obj.get("uf") or uf_q}, ensure_ascii=False)
                 code = "BV-" + datetime.now().strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
                 cur = conn.execute(
-                    "INSERT INTO orders(code,user_id,email,status,subtotal_cents,discount_cents,total_cents,payment_method,coupon_code,created_at,updated_at) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                    (code, user["id"], user["email"], "pending", subtotal, discount, total, method, coupon_code, now_iso(), now_iso()))
+                    "INSERT INTO orders(code,user_id,email,status,subtotal_cents,discount_cents,total_cents,payment_method,coupon_code,created_at,updated_at,shipping_cents,shipping_method,shipping_address) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (code, user["id"], user["email"], "pending", subtotal, discount, total, method, coupon_code, now_iso(), now_iso(),
+                     shipping_cents, ship_method, addr_snapshot))
                 oid = cur.lastrowid
                 for p, qty in lines:
                     conn.execute("INSERT INTO order_items(order_id,product_id,name,price_cents,qty,download_url) VALUES(?,?,?,?,?,?)",
@@ -1819,6 +2060,34 @@ class Handler(server.BaseHTTPRequestHandler):
                 self.handle_admin_post(conn, admin, path, parts)
                 return
 
+            if path == "/api/addresses":
+                user = self.require_user(conn)
+                if not user:
+                    return
+                data = self.body()
+                ain = data if isinstance(data, dict) else {}
+                cep_d = re.sub(r"\D", "", str(ain.get("cep") or ""))
+                if len(cep_d) != 8 or not str(ain.get("street") or "").strip() or not str(ain.get("number") or "").strip() or not str(ain.get("city") or "").strip() or len(str(ain.get("uf") or "").strip()) != 2:
+                    self.error(400, "Preencha CEP, rua, número, cidade e UF.")
+                    return
+                cur = conn.execute(
+                    "INSERT INTO addresses(user_id,label,cep,street,number,complement,district,city,uf,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (user["id"], str(ain.get("label") or "Casa")[:40], cep_d, str(ain.get("street"))[:120],
+                     str(ain.get("number"))[:20], str(ain.get("complement") or "")[:60], str(ain.get("district") or "")[:60],
+                     str(ain.get("city"))[:80], str(ain.get("uf")).upper()[:2], now_iso()))
+                conn.commit()
+                self.send_json(200, {"ok": True, "id": cur.lastrowid})
+                return
+
+            if len(parts) == 3 and parts[1] == "addresses" and self.command == "DELETE":
+                user = self.require_user(conn)
+                if not user:
+                    return
+                conn.execute("DELETE FROM addresses WHERE id=? AND user_id=?", (int(parts[2]), user["id"]))
+                conn.commit()
+                self.send_json(200, {"ok": True})
+                return
+
             self.error(404, "Rota não encontrada")
         finally:
             conn.close()
@@ -1828,7 +2097,7 @@ class Handler(server.BaseHTTPRequestHandler):
         simple = {
             "/api/admin/categories": ("categories", ["name", "slug", "icon", "color", "active", "sort"]),
             "/api/admin/products": ("products", ["name", "slug", "description", "price_cents", "old_price_cents",
-                                                 "category_id", "type", "platform", "region", "image_url", "download_url", "emoji",
+                                                 "category_id", "type", "platform", "region", "image_url", "download_url", "emoji", "sku", "oem", "brand", "condition", "warranty_months", "weight_kg", "vehicle_type", "compatibility", "install_note",
                                                  "gradient", "badge", "featured", "active", "delivery", "manual_stock"]),
             "/api/admin/coupons": ("coupons", ["code", "discount_type", "value", "min_cents", "max_uses", "expires_at", "active"]),
             "/api/admin/faqs": ("faqs", ["question", "answer", "active", "sort"]),
@@ -1904,7 +2173,7 @@ class Handler(server.BaseHTTPRequestHandler):
             fields = {
                 "categories": ["name", "slug", "icon", "color", "active", "sort"],
                 "products": ["name", "slug", "description", "price_cents", "old_price_cents", "category_id", "type",
-                             "platform", "region", "image_url", "download_url", "emoji", "gradient", "badge", "featured", "active",
+                             "platform", "region", "image_url", "download_url", "emoji", "sku", "oem", "brand", "condition", "warranty_months", "weight_kg", "vehicle_type", "compatibility", "install_note", "gradient", "badge", "featured", "active",
                              "delivery", "manual_stock"],
                 "coupons": ["code", "discount_type", "value", "min_cents", "max_uses", "expires_at", "active"],
                 "faqs": ["question", "answer", "active", "sort"],
@@ -2025,6 +2294,36 @@ class Handler(server.BaseHTTPRequestHandler):
                 o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
                 self.send_json(200, {"ok": True, "delivered": ok, "order": serialize_order(conn, o)})
                 return
+            if action == "ship":
+                if o["status"] != "paid":
+                    self.error(400, "Só dá pra enviar pedido pago (confirme o Pix antes).")
+                    return
+                tracking = str(data.get("tracking_code") or "").strip()
+                if not tracking:
+                    self.error(400, "Informe o código de rastreio.")
+                    return
+                conn.execute("UPDATE orders SET status='shipped', tracking_code=?, delivery_note=?, updated_at=? WHERE id=?",
+                             (tracking[:80], f"Enviado — rastreio {tracking[:80]}", now_iso(), oid))
+                notify(conn, o["user_id"], "🚚 Pedido enviado!",
+                       f"Seu pedido {o['code']} foi enviado! Rastreio: {tracking[:80]}. Acompanhe em Meus pedidos.")
+                audit(conn, admin["id"], "order_ship", f"pedido={o['code']} rastreio={tracking[:40]}")
+                conn.commit()
+                o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+                self.send_json(200, {"ok": True, "order": serialize_order(conn, o)})
+                return
+            if action == "mark_delivered":
+                if o["status"] not in ("paid", "shipped"):
+                    self.error(400, "Pedido precisa estar pago/enviado.")
+                    return
+                conn.execute("UPDATE orders SET status='delivered', delivery_note='Pedido entregue', updated_at=? WHERE id=?",
+                             (now_iso(), oid))
+                notify(conn, o["user_id"], "✅ Pedido entregue!",
+                       f"Seu pedido {o['code']} foi marcado como entregue. Obrigado pela compra!")
+                audit(conn, admin["id"], "order_mark_delivered", f"pedido={o['code']}")
+                conn.commit()
+                o = conn.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+                self.send_json(200, {"ok": True, "order": serialize_order(conn, o)})
+                return
             if action == "deliver":
                 conn.execute("UPDATE orders SET status='paid' WHERE id=? AND status='pending'", (oid,))
                 conn.commit()
@@ -2048,7 +2347,7 @@ class Handler(server.BaseHTTPRequestHandler):
                 return
             # status genérico / observação
             new_status = str(data.get("status") or o["status"])
-            if new_status not in ("pending", "paid", "delivered", "canceled", "refunded"):
+            if new_status not in ("pending", "paid", "delivered", "canceled", "refunded", "shipped"):
                 self.error(400, "Status inválido.")
                 return
             if new_status in ("canceled", "refunded") and o["status"] not in ("canceled", "refunded"):

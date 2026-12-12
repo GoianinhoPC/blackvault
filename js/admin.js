@@ -29,8 +29,16 @@ async function api(path, method = "GET", body = null) {
   if (!res.ok) throw new Error(data.error || ("Erro " + res.status));
   return data;
 }
+function fmtAddrAdmin(a) {
+  if (!a) return "";
+  const cep = a.cep ? String(a.cep).replace(/(\d{5})(\d{3})/, "$1-$2") : "";
+  return [a.street + (a.number ? ", " + a.number : ""), a.complement || "", a.district || "", (a.city || "") + "/" + (a.uf || ""), cep ? "CEP " + cep : ""].filter(Boolean).join(" - ");
+}
+function shipLabelAdmin(m) {
+  return { pac: "PAC Econômico", sedex: "SEDEX Expresso", transportadora: "Transportadora" }[m] || (m || "");
+}
 function statusPill(s) {
-  const label = { pending: "Pendente", paid: "Pago", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s] || s;
+  const label = { pending: "Pendente", paid: "Pago", shipped: "Enviado 🚚", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s] || s;
   return `<span class="pill-status st-${esc(s)}">${esc(label)}</span>`;
 }
 function openModal(html) { $("admin-modal-box").innerHTML = html; $("admin-modal").classList.add("open"); }
@@ -252,7 +260,8 @@ function openProductForm(id) {
     <div class="frow">
       <div class="field"><label>REGIÃO</label><input id="pf-region" value="${esc(p?.region || "Global")}"></div>
       <div class="field"><label>ENTREGA</label><select id="pf-delivery">
-        <option value="auto_code" ${p?.delivery === "auto_code" ? "selected" : ""}>⚡ Automática (código)</option>
+        <option value="physical" ${p?.delivery === "physical" ? "selected" : ""}>🚚 Peça física (envio após Pix)</option>
+        <option value="auto_code" ${p?.delivery === "auto_code" ? "selected" : ""}>⚡ Automática (código digital)</option>
         <option value="manual" ${p?.delivery === "manual" ? "selected" : ""}>🧑‍💻 Assistida (estoque manual)</option></select></div>
     </div>
     <div class="frow">
@@ -265,6 +274,29 @@ function openProductForm(id) {
     </div>
     <div class="field"><label>URL DA IMAGEM (opcional — substitui o emoji)</label><input id="pf-image" value="${esc(p?.image_url || "")}" placeholder="https://..."></div>
     <div class="field"><label>⬇ LINK DE DOWNLOAD DO PRODUTO (liberado ao cliente após você aprovar o Pix)</label><input id="pf-download" value="${esc(p?.download_url || "")}" placeholder="https://drive... / mediafire... (fica visível só no pedido entregue)"></div>
+    <div class="frow">
+      <div class="field"><label>SKU</label><input id="pf-sku" value="${esc(p?.sku || "")}" placeholder="Ex.: FR-12345"></div>
+      <div class="field"><label>CÓDIGO OEM</label><input id="pf-oem" value="${esc(p?.oem || "")}" placeholder="Ex.: 45020-K01-900"></div>
+    </div>
+    <div class="frow">
+      <div class="field"><label>FABRICANTE / MARCA DA PEÇA</label><input id="pf-brand" value="${esc(p?.brand || "")}" placeholder="Bosch, TRW, Nakata..."></div>
+      <div class="field"><label>CONDIÇÃO</label><select id="pf-condition">
+        ${["nova", "original", "usada", "recondicionada"].map((c) => `<option value="${c}" ${p?.condition === c ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+    </div>
+    <div class="frow">
+      <div class="field"><label>GARANTIA (meses)</label><input id="pf-warranty" type="number" min="0" value="${p?.warranty_months ?? 3}"></div>
+      <div class="field"><label>PESO (kg, p/ frete)</label><input id="pf-weight" inputmode="decimal" value="${p?.weight_kg ?? ""}" placeholder="Ex.: 1.5 (vazio = 1kg)"></div>
+    </div>
+    <div class="frow">
+      <div class="field"><label>TIPO DE VEÍCULO</label><select id="pf-vtype">
+        <option value="ambos" ${p?.vehicle_type === "ambos" || !p ? "selected" : ""}>🔧 Carro e moto (universal)</option>
+        <option value="carro" ${p?.vehicle_type === "carro" ? "selected" : ""}>🚗 Somente carro</option>
+        <option value="moto" ${p?.vehicle_type === "moto" ? "selected" : ""}>🏍️ Somente moto</option></select></div>
+      <div class="field"><label>INSTALAÇÃO (nota)</label><input id="pf-install" value="${esc(p?.install_note || "")}" placeholder="Ex.: exige elevador • 30 min"></div>
+    </div>
+    <div class="field"><label>COMPATIBILIDADE (JSON — lista de veículos)</label>
+      <textarea id="pf-compat" placeholder='[{"make":"Honda","model":"CG 160 Titan","year_from":2022,"year_to":2026}]'>${esc(p?.compatibility ? JSON.stringify(p.compatibility) : "")}</textarea>
+      <small style="color:var(--muted2)">Vazio = universal. Formato: make, model, year_from, year_to (engine opcional).</small></div>
     <div class="frow">
       <div class="field"><label>GRADIENTE DO CARD (cores CSS)</label><input id="pf-grad" value="${esc(p?.gradient || "#7c3aed,#111827")}" placeholder="#7c3aed,#111827"></div>
       <div class="field"><label>SELO (badge)</label><input id="pf-badge" value="${esc(p?.badge || "")}" placeholder="TOP, -50%, NOVO..."></div>
@@ -279,6 +311,16 @@ function openProductForm(id) {
 }
 async function saveProduct(e, id) {
   e.preventDefault();
+  const compatRaw = $("pf-compat").value.trim();
+  if (compatRaw) {
+    try {
+      const parsed = JSON.parse(compatRaw);
+      if (!Array.isArray(parsed)) throw new Error("não é lista");
+    } catch (_) {
+      toast("Compatibilidade inválida: use uma lista JSON válida (ex.: [{\"make\":\"Honda\",\"model\":\"CG 160 Titan\",\"year_from\":2022,\"year_to\":2026}]).", true);
+      return false;
+    }
+  }
   const body = {
     name: $("pf-name").value, slug: $("pf-slug").value.trim(),
     category_id: Number($("pf-cat").value || 0), type: $("pf-type").value,
@@ -287,6 +329,10 @@ async function saveProduct(e, id) {
     old_price_cents: toCents($("pf-old").value), manual_stock: Number($("pf-stock").value || 0),
     emoji: $("pf-emoji").value, image_url: $("pf-image").value, download_url: $("pf-download").value, gradient: $("pf-grad").value,
     badge: $("pf-badge").value, description: $("pf-desc").value,
+    sku: $("pf-sku").value, oem: $("pf-oem").value, brand: $("pf-brand").value,
+    condition: $("pf-condition").value, warranty_months: Number($("pf-warranty").value || 3),
+    weight_kg: parseFloat(String($("pf-weight").value || "0").replace(",", ".")) || 0,
+    vehicle_type: $("pf-vtype").value, compatibility: compatRaw, install_note: $("pf-install").value,
     featured: $("pf-featured").checked ? 1 : 0, active: $("pf-active").checked ? 1 : 0,
   };
   try {
@@ -393,7 +439,7 @@ LOADERS.orders = async () => {
         <input class="search-in" id="ord-search" placeholder="Buscar código/e-mail...">
         <select class="search-in" id="ord-status" onchange="document.getElementById('view-orders').dataset.status=this.value;LOADERS.orders()">
           <option value="">Todos os status</option>
-          ${["pending", "paid", "delivered", "canceled", "refunded"].map((s) => `<option value="${s}" ${_sel === s ? "selected" : ""}>${{ pending: "Pendente", paid: "Pago", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s]}</option>`).join("")}
+          ${["pending", "paid", "shipped", "delivered", "canceled", "refunded"].map((s) => `<option value="${s}" ${_sel === s ? "selected" : ""}>${{ pending: "Pendente", paid: "Pago", shipped: "Enviado 🚚", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s]}</option>`).join("")}
         </select>
       </span></div>
       <div class="tblwrap"><table><thead><tr><th>Código</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Pagamento</th><th>Status</th><th>Ações</th></tr></thead>
@@ -430,6 +476,7 @@ function openOrderById(id) {
     <div class="total-row"><span>Subtotal</span><span>${money(o.subtotal_cents)}</span></div>
     ${o.discount_cents ? `<div class="total-row" style="color:var(--green)"><span>Cupom ${esc(o.coupon_code)}</span><span>− ${money(o.discount_cents)}</span></div>` : ""}
     <div class="total-row grand"><span>Total</span><span>${money(o.total_cents)}</span></div>
+    ${o.address ? `<div style="border:1px solid var(--line);border-radius:12px;padding:13px;margin-top:12px;line-height:1.65;font-size:13.5px">📍 <b>Entrega:</b> ${esc(fmtAddrAdmin(o.address))}<br>🚚 ${esc(shipLabelAdmin(o.shipping_method))} • ${o.shipping_cents ? money(o.shipping_cents) : "GRÁTIS"}${o.tracking_code ? ` • Rastreio: <span class="mono">${esc(o.tracking_code)}</span>` : ""}</div>` : ""}
     ${o.delivery_note ? `<p style="color:var(--amber);font-size:13px;margin-top:10px">⏳ ${esc(o.delivery_note)}</p>` : ""}
     ${o.payment_method === "pix" && o.status === "pending" ? `
     <div style="border:1px solid var(--line2);background:var(--accent-soft);border-radius:13px;padding:15px 17px;margin-top:14px;line-height:1.6">
@@ -437,10 +484,18 @@ function openOrderById(id) {
       <small style="color:var(--muted)">Confira o valor de <b style="color:#fff">${money(o.total_cents)}</b> na sua conta pela chave <span class="mono">${esc(o.pix_key || "")}</span> e pelo código <span class="mono">PIX-${esc(o.code)}</span> antes de confirmar.</small><br>
       <button class="btn primary small" style="margin-top:10px" onclick="orderAction(${o.id},'confirm_pix')">✅ Confirmar Pix e entregar agora</button>
     </div>` : ""}
+    ${o.status === "paid" ? `
+    <div style="border:1px solid var(--line2);background:var(--panel2);border-radius:13px;padding:15px 17px;margin-top:14px">
+      <b>🚚 Enviar pedido</b>
+      <div class="field" style="margin-top:10px"><label>CÓDIGO DE RASTREIO</label><input id="ord-tracking" placeholder="Ex.: BR123456789BR"></div>
+      <button class="btn primary small" onclick="orderAction(${o.id},'ship')">Marcar como enviado</button>
+      <span style="color:var(--muted2);font-size:12.5px;margin-left:8px">O cliente recebe notificação com o rastreio.</span>
+    </div>` : ""}
+    ${o.status === "shipped" ? `<div style="margin-top:14px"><button class="btn primary small" onclick="orderAction(${o.id},'mark_delivered')">✅ Marcar como entregue</button></div>` : ""}
     <div class="field" style="margin-top:16px"><label>OBSERVAÇÃO INTERNA</label><textarea id="ord-note">${esc(o.admin_note || "")}</textarea></div>
     <div class="frow">
       <div class="field"><label>MUDAR STATUS</label><select id="ord-status-sel">
-        ${["pending", "paid", "delivered", "canceled", "refunded"].map((s) => `<option value="${s}" ${o.status === s ? "selected" : ""}>${{ pending: "Pendente", paid: "Pago", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s]}</option>`).join("")}</select></div>
+        ${["pending", "paid", "shipped", "delivered", "canceled", "refunded"].map((s) => `<option value="${s}" ${o.status === s ? "selected" : ""}>${{ pending: "Pendente", paid: "Pago", shipped: "Enviado 🚚", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s]}</option>`).join("")}</select></div>
       <div class="field"><label>&nbsp;</label><button class="btn block" onclick="orderAction(${o.id},'status')">Salvar status/obs.</button></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
@@ -459,6 +514,10 @@ async function orderAction(id, action) {
   }
   if (action === "deliver" || action === "cancel" || action === "refund" || action === "confirm_pix") {
     const noteEl = $("ord-note"); if (noteEl) body.admin_note = noteEl.value;
+  }
+  if (action === "ship") {
+    body.tracking_code = ($("ord-tracking")?.value || "").trim();
+    if (!body.tracking_code) { toast("Informe o código de rastreio.", true); return; }
   }
   try {
     const r = await api("/api/admin/orders/" + id, "POST", body);
@@ -908,6 +967,17 @@ LOADERS.settings = async () => {
         <div class="panel"><h3>💠 Pagamento — Pix manual (único método)</h3>
           <p style="color:var(--muted);font-size:13.5px;line-height:1.6;margin-bottom:14px">O cliente vê a chave, paga no banco dele e clica em <b style="color:#fff">“Já fiz o Pix”</b>. O pedido fica <b style="color:#fff">pendente</b> até você clicar em <b style="color:#fff">Confirmar Pix</b> em Pedidos — só então o produto (download + key) é liberado.</p>
           ${txt("pix_key", "CHAVE PIX DA LOJA (exibida ao cliente)")}
+          <h3 style="margin:18px 0 12px;font-size:15px">🚚 Frete (simulado por UF/peso)</h3>
+          <div class="frow">
+            <div class="field"><label>UF DE ORIGEM (sua loja)</label><input data-set="store_uf" maxlength="2" value="${esc(s.store_uf || "SP")}" style="text-transform:uppercase"></div>
+            <div class="field"><label>FRETE GRÁTIS ACIMA DE (${esc(s.currency_symbol || "R$")})</label><input data-set="ship_free_above_cents" data-money="1" value="${toReais(s.ship_free_above_cents || 29900)}"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label>BASE PAC (${esc(s.currency_symbol || "R$")})</label><input data-set="ship_pac_base_cents" data-money="1" value="${toReais(s.ship_pac_base_cents || 1490)}"></div>
+            <div class="field"><label>BASE SEDEX (${esc(s.currency_symbol || "R$")})</label><input data-set="ship_sedex_base_cents" data-money="1" value="${toReais(s.ship_sedex_base_cents || 2490)}"></div>
+          </div>
+          <div class="field"><label>BASE TRANSPORTADORA (${esc(s.currency_symbol || "R$")})</label><input data-set="ship_truck_base_cents" data-money="1" value="${toReais(s.ship_truck_base_cents || 1990)}"></div>
+          <p class="disc">Preço final = (base + peso×kg) × fator de distância por UF. PAC grátis acima do valor definido (sem o valor do frete, só subtotal de peças).</p>
           <div class="field"><label>PEDIDO MÍNIMO (${esc(s.currency_symbol || "R$")})</label><input data-set="min_checkout_cents" data-money="1" value="${toReais(s.min_checkout_cents || 0)}"></div>
           <div class="field"><label>ALERTA DE ESTOQUE BAIXO (unidades)</label><input type="number" data-set="low_stock_threshold" value="${esc(s.low_stock_threshold || 3)}"></div>
         </div>

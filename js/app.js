@@ -70,7 +70,9 @@ function stockLabel(p) {
   return `<span class="stock-ok">● Em estoque</span>`;
 }
 function deliveryLabel(p) {
-  return p.delivery === "auto_code" ? "⚡ Entrega automática" : "🧑‍💻 Entrega assistida";
+  if (p.delivery === "auto_code") return "⚡ Entrega automática";
+  if (p.delivery === "physical") return "🚚 Envio físico";
+  return "🧑‍💻 Entrega assistida";
 }
 function mediaHtml(p, heightClass) {
   if (p.image_url) return `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">`;
@@ -80,6 +82,95 @@ function mediaStyle(p) {
   return p.image_url ? "" : `background:linear-gradient(140deg,${esc(p.gradient || "#7c3aed,#111827")})`;
 }
 function prodById(id) { return BOOT.products.find((p) => p.id === Number(id)); }
+
+/* ---------------- Minha garagem / compatibilidade ---------------- */
+const VEHICLE_CATALOG = {
+  carro: {
+    Honda: ["Civic", "HR-V", "Fit", "City", "WR-V"],
+    Toyota: ["Corolla", "Hilux", "SW4", "Yaris", "RAV4"],
+    Volkswagen: ["Gol", "T-Cross", "Nivus", "Virtus", "Jetta", "Saveiro"],
+    Fiat: ["Uno", "Mobi", "Argo", "Toro", "Strada", "Pulse"],
+    Ford: ["Ka", "Ranger", "Maverick", "Escape"],
+    Chevrolet: ["Onix", "Tracker", "S10", "Cruze", "Spin"],
+    Hyundai: ["HB20", "Creta", "Tucson", "i30"],
+    Jeep: ["Renegade", "Compass", "Commander"],
+  },
+  moto: {
+    Honda: ["CG 160 Titan", "CG 150 Fan", "NXR 160 Bros", "Biz 125", "CB Twister 300", "CB 500F"],
+    Yamaha: ["Factor 150", "Fazer 250", "MT-03", "Lander 250", "XTZ 150 Crosser", "Neo 125"],
+    Shineray: ["Jet 50", "XY 150", "Phoenix 50"],
+    Dafra: ["DK 160", "Apache 200", "Factor 150"],
+    Suzuki: ["Yes 125", "Intruder 125", "GSX-S1000"],
+  },
+};
+let garage = null;
+try { garage = JSON.parse(localStorage.getItem("bv_garage") || "null"); } catch (_) { garage = null; }
+let fitOnly = false;
+
+function vehicleMatches(p, v) {
+  v = v || garage;
+  if (!v) return null;
+  if (p.vehicle_type && p.vehicle_type !== "ambos" && p.vehicle_type !== v.type) return false;
+  const c = p.compatibility || [];
+  if (!c.length) return true;
+  return c.some((e) => String(e.make || "").toLowerCase() === String(v.make).toLowerCase()
+    && String(e.model || "").toLowerCase() === String(v.model).toLowerCase()
+    && Number(v.year) >= Number(e.year_from || 1900) && Number(v.year) <= Number(e.year_to || 2100));
+}
+function fmtVehicle(v) { return v ? `${v.make} ${v.model} ${v.year}` : ""; }
+function finderChanged() {
+  const type = $("fv-type").value;
+  const makes = Object.keys(VEHICLE_CATALOG[type] || {});
+  const curMake = $("fv-make").value;
+  $("fv-make").innerHTML = makes.map((m) => `<option>${esc(m)}</option>`).join("");
+  if (makes.includes(curMake)) $("fv-make").value = curMake;
+  const make = $("fv-make").value;
+  const models = (VEHICLE_CATALOG[type] || {})[make] || [];
+  const curModel = $("fv-model").value;
+  $("fv-model").innerHTML = models.map((m) => `<option>${esc(m)}</option>`).join("");
+  if (models.includes(curModel)) $("fv-model").value = curModel;
+}
+function initFinder() {
+  const yearSel = $("fv-year");
+  if (!yearSel) return;
+  const nowY = new Date().getFullYear();
+  yearSel.innerHTML = "";
+  for (let y = nowY; y >= nowY - 30; y--) {
+    const o = document.createElement("option");
+    o.textContent = String(y);
+    yearSel.appendChild(o);
+  }
+  if (garage) {
+    $("fv-type").value = garage.type;
+    finderChanged();
+    $("fv-make").value = garage.make;
+    finderChanged();
+    $("fv-model").value = garage.model;
+    if (String(garage.year)) yearSel.value = String(garage.year);
+    updateGarageLabel();
+  } else {
+    finderChanged();
+  }
+}
+function updateGarageLabel() {
+  const el = $("garage-current");
+  if (el) el.textContent = garage ? "• " + fmtVehicle(garage) : "";
+}
+function applyGarage() {
+  garage = { type: $("fv-type").value, make: $("fv-make").value, model: $("fv-model").value, year: Number($("fv-year").value) };
+  localStorage.setItem("bv_garage", JSON.stringify(garage));
+  fitOnly = true;
+  updateGarageLabel();
+  renderProducts();
+  toast(`🔧 Peças compatíveis com ${fmtVehicle(garage)}`);
+  setTimeout(() => $("produtos").scrollIntoView({ behavior: "smooth" }), 80);
+}
+function clearGarage() {
+  garage = null; fitOnly = false;
+  localStorage.removeItem("bv_garage");
+  updateGarageLabel();
+  renderProducts();
+}
 
 /* ---------------- bootstrap / settings ---------------- */
 async function loadBootstrap() {
@@ -169,17 +260,22 @@ function showWishlist() {
 /* ---------------- produtos ---------------- */
 function filteredProducts() {
   const q = ($("search").value || "").toLowerCase();
-  const type = $("f-type").value;
+  const vtype = $("f-type").value;
+  const condition = $("f-condition") ? $("f-condition").value : "";
   const platform = $("f-platform").value;
   const sort = $("f-sort").value;
   const onlyOffers = $("f-offers").checked;
   let list = BOOT.products.filter((p) => {
     if (favOnly && !ME_EXTRA.wishlist.includes(p.id)) return false;
     if (activeCat && !favOnly && Number(p.category_id) !== Number(activeCat)) return false;
-    if (type && p.type !== type) return false;
+    if (vtype === "carro" && !(p.vehicle_type === "carro" || p.vehicle_type === "ambos")) return false;
+    if (vtype === "moto" && !(p.vehicle_type === "moto" || p.vehicle_type === "ambos")) return false;
+    if (vtype === "ambos" && p.vehicle_type !== "ambos") return false;
+    if (condition && p.condition !== condition) return false;
+    if (fitOnly && garage && vehicleMatches(p, garage) === false) return false;
     if (platform && p.platform !== platform) return false;
     if (onlyOffers && discountPct(p) <= 0) return false;
-    if (q && !(p.name + " " + p.platform + " " + p.type).toLowerCase().includes(q)) return false;
+    if (q && !(p.name + " " + (p.platform || "") + " " + (p.brand || "") + " " + (p.sku || "") + " " + (p.oem || "") + " " + (p.type || "")).toLowerCase().includes(q)) return false;
     return true;
   });
   if (sort === "price-asc") list.sort((a, b) => a.price_cents - b.price_cents);
@@ -217,9 +313,11 @@ function renderProducts() {
       </div>
       <div class="card-body">
         <h3>${esc(p.name)}</h3>
-        <div class="meta"><span>${esc(p.platform || "Digital")}</span><span>•</span><span>${esc(p.region || "Global")}</span><span>•</span><span>${deliveryLabel(p)}</span></div>
+        <div class="meta"><span>${p.vehicle_type === "moto" ? "🏍️ Moto" : p.vehicle_type === "carro" ? "🚗 Carro" : "🔧 Carro e moto"}</span><span>•</span><span>${esc(p.condition || "nova")}</span><span>•</span><span>${deliveryLabel(p)}</span></div>
+        <div class="meta" style="color:var(--muted2)">${p.brand ? `<span>${esc(p.brand)}</span>` : ""}${p.sku ? `<span>SKU ${esc(p.sku)}</span>` : ""}${p.oem ? `<span>OEM ${esc(p.oem)}</span>` : ""}</div>
         <div>${stars(p.rating_avg, p.rating_count)}</div>
         <div>${stockLabel(p)}</div>
+        ${garage ? (vehicleMatches(p, garage) ? `<div><span class="stock-ok">✓ Serve: ${esc(fmtVehicle(garage))}</span></div>` : `<div><span class="stock-out">✗ Não serve no seu veículo</span></div>`) : ""}
         <div class="price-row">
           ${p.old_price_cents > p.price_cents ? `<span class="old-price">${money(p.old_price_cents)}</span>` : ""}
           <div class="price">${money(p.price_cents)}</div>
@@ -345,6 +443,18 @@ function closeAll() {
 document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (e.target === o) closeAll(); }));
 
 /* ---------------- produto (detalhe) ---------------- */
+async function simulateFreight(pid) {
+  const cep = ($("sim-cep").value || "").replace(/\D/g, "");
+  const box = $("sim-result");
+  if (cep.length !== 8) { toast("Informe um CEP válido com 8 dígitos.", true); return; }
+  box.innerHTML = `<p class="disc">Calculando...</p>`;
+  try {
+    const r = await api("/api/shipping/quote", "POST", { cep, items: [{ product_id: pid, qty: detailQty || 1 }] });
+    box.innerHTML = `<p class="disc" style="margin-bottom:8px">📍 Entrega para ${esc(r.cep)} (${esc(r.uf)})</p>` + r.options.map((o) => `
+      <div class="spec-row"><span>${esc(o.label)}</span><b>${o.free ? "GRÁTIS" : money(o.price_cents)} <small style="color:var(--muted2)">(${o.days_min}–${o.days_max} dias úteis)</small></b></div>`).join("");
+  } catch (e) { box.innerHTML = `<p style="color:var(--red);font-size:13px">${esc(e.message)}</p>`; }
+}
+
 function openProduct(id) {
   const p = prodById(id);
   if (!p) return;
@@ -367,12 +477,32 @@ function openProduct(id) {
             ${cat ? `<span class="chipstat">${esc(cat.icon || "")} ${esc(cat.name)}</span>` : ""}
           </div>
           <p style="color:var(--muted);line-height:1.65;margin-top:16px;font-size:14.5px">${esc(p.description || "")}</p>
+          <h3 style="margin:20px 0 6px;font-size:15px">📋 Especificações</h3>
+          <div>
+            ${p.sku ? `<div class="spec-row"><span>SKU</span><b>${esc(p.sku)}</b></div>` : ""}
+            ${p.oem ? `<div class="spec-row"><span>Código OEM</span><b>${esc(p.oem)}</b></div>` : ""}
+            ${p.brand ? `<div class="spec-row"><span>Fabricante</span><b>${esc(p.brand)}</b></div>` : ""}
+            <div class="spec-row"><span>Condição</span><b>${esc(p.condition || "nova")}</b></div>
+            <div class="spec-row"><span>Garantia</span><b>${p.warranty_months || 3} meses</b></div>
+            <div class="spec-row"><span>Veículo</span><b>${p.vehicle_type === "moto" ? "🏍️ Moto" : p.vehicle_type === "carro" ? "🚗 Carro" : "🔧 Carro e moto"}</b></div>
+            ${p.weight_kg ? `<div class="spec-row"><span>Peso</span><b>${p.weight_kg} kg</b></div>` : ""}
+            ${p.install_note ? `<div class="spec-row"><span>Instalação</span><b style="text-align:right">${esc(p.install_note)}</b></div>` : ""}
+          </div>
+          <h3 style="margin:20px 0 6px;font-size:15px">🔧 Compatibilidade</h3>
+          ${(p.compatibility && p.compatibility.length) ? p.compatibility.map((e) => `<div class="spec-row"><span>${esc(e.make || "")} ${esc(e.model || "")}</span><b>${esc(e.year_from || "")}${e.year_to ? " – " + esc(e.year_to) : ""}${e.engine ? " • " + esc(e.engine) : ""}</b></div>`).join("") : `<p style="color:var(--muted);font-size:13.5px">Peça universal ou consulte o suporte com modelo/ano antes de comprar.</p>`}
+          <h3 style="margin:20px 0 8px;font-size:15px">🚚 Calcular frete</h3>
+          <div style="display:flex;gap:8px">
+            <input id="sim-cep" inputmode="numeric" placeholder="Seu CEP (00000-000)" style="flex:1;background:#050506;border:1px solid var(--line);border-radius:11px;color:#fff;padding:11px 13px;outline:none;min-width:0">
+            <button class="btn small" onclick="simulateFreight(${p.id})">Calcular</button>
+          </div>
+          <div id="sim-result" style="margin-top:10px"></div>
         </div>
         <div>
           ${p.old_price_cents > p.price_cents ? `<span class="old-price">${money(p.old_price_cents)}</span>` : ""}
           <div class="price" style="font-size:34px">${money(p.price_cents)}</div>
           <div class="install">💠 Pagamento somente via Pix (manual)</div>
           <div style="margin:10px 0">${stars(p.rating_avg, p.rating_count)} &nbsp; ${stockLabel(p)}</div>
+          ${garage ? (vehicleMatches(p, garage) ? `<div class="compat-ok">✓ Serve no seu ${esc(fmtVehicle(garage))}</div>` : `<div class="compat-no">✗ Não serve no seu ${esc(fmtVehicle(garage))} — confira a tabela de compatibilidade</div>`) : `<p class="disc">🔧 Use o seletor <b>Minha garagem</b> no topo para conferir compatibilidade com seu veículo.</p>`}
           <div class="field"><label>QUANTIDADE</label>
             <span class="qtybox"><button onclick="detailQty=Math.max(1,detailQty-1);document.getElementById('dq').textContent=detailQty">−</button><span id="dq">1</span><button onclick="detailQty=Math.min(${Math.max(1, p.stock)},detailQty+1);document.getElementById('dq').textContent=detailQty">+</button></span>
           </div>
@@ -530,7 +660,15 @@ document.addEventListener("click", (e) => {
   if (panel && panel.classList.contains("open") && !panel.contains(e.target) && !$("btn-notif").contains(e.target)) panel.classList.remove("open");
 });
 
-/* ---------------- checkout (somente Pix manual) ---------------- */
+/* ---------------- checkout (somente Pix manual + endereço/frete p/ peças físicas) ---------------- */
+let shipOptions = [];
+let shipChosen = "";
+let shipCep = "";
+let savedAddrs = [];
+let savedAddrId = 0;
+let addrDirty = true;
+const UFS_BR = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"];
+
 function topOverlay(id) {
   const o = document.getElementById(id);
   if (o) o.scrollTop = 0;
@@ -539,24 +677,141 @@ function openCheckout() {
   if (!cart.length) { toast("Carrinho vazio.", true); return; }
   closeAll();
   if (!ME) { afterLogin = () => openCheckout(); openAuth("login"); return; }
+  shipOptions = []; shipChosen = ""; shipCep = ""; savedAddrId = 0; addrDirty = true;
   renderCheckout();
   $("modal-checkout").classList.add("open");
   topOverlay("modal-checkout");
+  loadSavedAddresses();
+}
+async function loadSavedAddresses() {
+  try {
+    const r = await api("/api/addresses/my");
+    savedAddrs = r.addresses || [];
+  } catch (_) { savedAddrs = []; }
+  const sel = $("addr-saved");
+  if (!sel) return;
+  sel.innerHTML = `<option value="0">➕ Usar novo endereço</option>` + savedAddrs.map((a) =>
+    `<option value="${a.id}">🏠 ${esc(a.label)} — ${esc(a.street)}, ${esc(a.number)} (${esc(a.city)}/${esc(a.uf)})</option>`).join("");
+}
+function fillAddrForm(a) {
+  const set = (id, v) => { const el = $(id); if (el) el.value = v || ""; };
+  set("ad-label", a ? a.label : "Casa");
+  set("ad-cep", a ? a.cep : "");
+  set("ad-street", a ? a.street : "");
+  set("ad-number", a ? a.number : "");
+  set("ad-complement", a ? a.complement : "");
+  set("ad-district", a ? a.district : "");
+  set("ad-city", a ? a.city : "");
+  set("ad-uf", a ? a.uf : "");
+  savedAddrId = a ? a.id : 0;
+  addrDirty = !a;
+  const sel = $("addr-saved"); if (sel) sel.value = a ? String(a.id) : "0";
+  const so = $("ship-options"); if (so) so.innerHTML = `<p class="disc">Informe o CEP e toque em “Calcular frete”.</p>`;
+  shipOptions = []; shipChosen = ""; shipCep = "";
+  updateCheckoutTotals();
+}
+function onAddrSelect(v) {
+  const a = savedAddrs.find((x) => x.id === Number(v));
+  fillAddrForm(a || null);
+  if (a) calcFreight(a.cep);
+}
+function markAddrDirty() { addrDirty = true; savedAddrId = 0; const s = $("addr-saved"); if (s) s.value = "0"; }
+function readAddrForm() {
+  const g = (id) => ($(id)?.value || "").trim();
+  return {
+    label: g("ad-label") || "Casa", cep: g("ad-cep").replace(/\D/g, ""), street: g("ad-street"),
+    number: g("ad-number"), complement: g("ad-complement"), district: g("ad-district"),
+    city: g("ad-city"), uf: g("ad-uf").toUpperCase(),
+  };
+}
+async function calcFreight(presetCep) {
+  const cep = String(presetCep || ($("ad-cep")?.value || "")).replace(/\D/g, "");
+  if (cep.length !== 8) { toast("Informe um CEP válido com 8 dígitos.", true); return; }
+  const box = $("ship-options");
+  if (box) box.innerHTML = `<p class="disc">Calculando frete...</p>`;
+  try {
+    const r = await api("/api/shipping/quote", "POST", { cep, items: cart });
+    shipOptions = r.options; shipCep = cep;
+    shipChosen = (r.options.find((o) => o.method === "pac") || r.options[0] || {}).method || "";
+    if (box) {
+      box.innerHTML = `<p class="disc" style="margin-bottom:8px">📍 Entrega para ${esc(r.cep)} (${esc(r.uf)}) • peso estimado ${r.weight_kg} kg</p>` +
+        r.options.map((o) => `
+          <label class="payopt ${shipChosen === o.method ? "sel" : ""}" style="margin-bottom:8px">
+            <input type="radio" name="shipm" ${shipChosen === o.method ? "checked" : ""} onchange="chooseShip('${o.method}')">
+            <span style="flex:1">${esc(o.label)}<br><small style="color:var(--muted);font-weight:600">${o.days_min}–${o.days_max} dias úteis</small></span>
+            <b>${o.free ? "GRÁTIS" : money(o.price_cents)}</b>
+          </label>`).join("");
+    }
+    updateCheckoutTotals();
+  } catch (e) {
+    if (box) box.innerHTML = `<p style="color:var(--red);font-size:13px">${esc(e.message)}</p>`;
+    shipOptions = []; shipChosen = ""; shipCep = "";
+    updateCheckoutTotals();
+  }
+}
+function chooseShip(m) {
+  shipChosen = m;
+  document.querySelectorAll(".payopt").forEach((el) => {
+    const inp = el.querySelector("input[name=shipm]");
+    el.classList.toggle("sel", !!inp && inp.checked);
+  });
+  updateCheckoutTotals();
+}
+function checkoutTotals() {
+  const sub = cartSubtotal();
+  const disc = couponPreview ? Math.min(sub, couponPreview.discount_cents) : 0;
+  const opt = shipOptions.find((o) => o.method === shipChosen);
+  const ship = opt ? opt.price_cents : 0;
+  return { sub, disc, ship, total: Math.max(0, sub - disc) + ship };
+}
+function updateCheckoutTotals() {
+  const t = checkoutTotals();
+  const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  setT("ck-ship-val", money(t.ship));
+  setT("ck-grand", money(t.total));
+  const row = $("ck-freight-row"); if (row) row.style.display = shipChosen ? "" : "none";
+  const btn = $("btn-pay");
+  if (btn && !btn.disabled) btn.textContent = `Continuar e ver o Pix • ${money(t.total)}`;
 }
 function renderCheckout() {
   const sub = cartSubtotal();
   const disc = couponPreview ? Math.min(sub, couponPreview.discount_cents) : 0;
+  const hasPhysical = cart.some((i) => { const p = prodById(i.product_id); return p && p.delivery === "physical"; });
   $("checkout-box").innerHTML = `
     <div class="modal-head"><h2>💳 Finalizar compra</h2><button class="xbtn" onclick="closeAll()">✕</button></div>
     <div class="modal-body">
       <div class="frow" style="align-items:start">
         <div>
-          <h3 style="margin-bottom:10px">Pagamento via Pix</h3>
-          <div style="border:1px solid var(--accent);background:var(--accent-soft);border-radius:14px;padding:16px 18px;margin-bottom:16px;line-height:1.65;font-size:14px">
-            💠 <b>Pix manual</b> — único método desta loja.<br>
-            <span style="color:var(--muted)">Na próxima tela mostramos a <b style="color:#fff">chave Pix</b> e o código do pedido. Pague no seu banco, toque em <b style="color:#fff">“Já fiz o Pix”</b> e aguarde: o admin confirma o recebimento e libera seu produto (link de download + key) na hora.</span>
+          ${hasPhysical ? `
+          <h3 style="margin-bottom:10px">📍 Endereço de entrega</h3>
+          <div class="field"><label>ENDEREÇO SALVO</label><select id="addr-saved" onchange="onAddrSelect(this.value)"><option value="0">Carregando...</option></select></div>
+          <div class="frow">
+            <div class="field"><label>CEP *</label><input id="ad-cep" inputmode="numeric" placeholder="00000-000" oninput="markAddrDirty()"></div>
+            <div class="field"><label>APELIDO</label><input id="ad-label" value="Casa" oninput="markAddrDirty()"></div>
           </div>
-          <label style="display:flex;gap:8px;font-size:13px;color:var(--muted);margin:6px 0 14px"><input type="checkbox" id="ck-terms" style="accent-color:var(--accent)"> Li e aceito os termos e a entrega digital após confirmação do Pix.</label>
+          <div class="frow">
+            <div class="field"><label>RUA *</label><input id="ad-street" oninput="markAddrDirty()"></div>
+            <div class="field"><label>NÚMERO *</label><input id="ad-number" oninput="markAddrDirty()"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label>COMPLEMENTO</label><input id="ad-complement" oninput="markAddrDirty()"></div>
+            <div class="field"><label>BAIRRO</label><input id="ad-district" oninput="markAddrDirty()"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label>CIDADE *</label><input id="ad-city" oninput="markAddrDirty()"></div>
+            <div class="field"><label>UF *</label><select id="ad-uf" onchange="markAddrDirty()"><option value="">UF</option>${UFS_BR.map((u) => `<option>${u}</option>`).join("")}</select></div>
+          </div>
+          <label style="display:flex;gap:8px;font-size:13px;color:var(--muted);margin-bottom:14px"><input type="checkbox" id="ad-save" checked style="accent-color:var(--accent)"> Salvar este endereço na minha conta</label>
+          <h3 style="margin-bottom:10px">🚚 Frete</h3>
+          <button class="btn small" type="button" onclick="calcFreight()">Calcular frete p/ o CEP</button>
+          <div id="ship-options" style="margin-top:12px"><p class="disc">Informe o CEP e toque em “Calcular frete”.</p></div>
+          ` : `<p class="disc" style="margin-bottom:14px">📦 Itens digitais: sem frete e sem endereço — a entrega é automática após a confirmação do Pix.</p>`}
+          <h3 style="margin:18px 0 10px">Pagamento via Pix</h3>
+          <div style="border:1px solid var(--accent);background:var(--accent-soft);border-radius:14px;padding:15px 17px;margin-bottom:16px;line-height:1.65;font-size:14px">
+            💠 <b>Pix manual</b> — único método desta loja.<br>
+            <span style="color:var(--muted)">Na próxima tela mostramos a <b style="color:#fff">chave Pix</b> e o código do pedido. Pague no seu banco, toque em <b style="color:#fff">“Já fiz o Pix”</b> e aguarde o admin confirmar — aí liberamos download/key ou enviamos sua peça com rastreio.</span>
+          </div>
+          <label style="display:flex;gap:8px;font-size:13px;color:var(--muted);margin:6px 0 14px"><input type="checkbox" id="ck-terms" style="accent-color:var(--accent)"> Li e aceito os termos e a entrega digital/física após confirmação do Pix.</label>
           <button class="btn primary block" id="btn-pay" onclick="confirmPayment()">Continuar e ver o Pix • ${money(Math.max(0, sub - disc))}</button>
           <p class="disc">Nada é cobrado automaticamente: a entrega só acontece depois que o admin confirmar o Pix na conta da loja.</p>
         </div>
@@ -565,7 +820,8 @@ function renderCheckout() {
           ${cart.map((i) => { const p = prodById(i.product_id); return p ? `<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(p.name)} <small style="color:var(--muted2)">x${i.qty}</small></span><b>${money(p.price_cents * i.qty)}</b></div>` : ""; }).join("")}
           <div class="total-row" style="margin-top:10px"><span>Subtotal</span><span>${money(sub)}</span></div>
           ${disc ? `<div class="total-row" style="color:var(--green)"><span>Cupom ${esc(couponCode)}</span><span>− ${money(disc)}</span></div>` : ""}
-          <div class="total-row grand" style="margin-top:8px"><span>Total</span><span>${money(Math.max(0, sub - disc))}</span></div>
+          <div class="total-row" id="ck-freight-row" style="display:none"><span>Frete</span><span id="ck-ship-val">${money(0)}</span></div>
+          <div class="total-row grand" style="margin-top:8px"><span>Total</span><span id="ck-grand">${money(Math.max(0, sub - disc))}</span></div>
           <div class="disc">Entrega para <b style="color:#fff">${esc(ME.email)}</b></div>
         </div>
       </div>
@@ -574,10 +830,28 @@ function renderCheckout() {
 async function confirmPayment() {
   const terms = $("ck-terms");
   if (!terms || !terms.checked) { toast("Aceite os termos para continuar.", true); return; }
+  const hasPhysical = cart.some((i) => { const p = prodById(i.product_id); return p && p.delivery === "physical"; });
+  const payload = { items: cart, coupon_code: couponCode, payment_method: "pix" };
+  if (hasPhysical) {
+    const addr = readAddrForm();
+    if (savedAddrId && !addrDirty) {
+      payload.address_id = savedAddrId;
+    } else {
+      if (addr.cep.length !== 8 || !addr.street || !addr.number || !addr.city || addr.uf.length !== 2) {
+        toast("Preencha CEP, rua, número, cidade e UF da entrega.", true); return;
+      }
+      addr.save_address = !!($("ad-save") && $("ad-save").checked);
+      payload.address = addr;
+    }
+    if (!shipChosen || shipCep !== addr.cep) {
+      toast("Calcule o frete para o CEP informado e escolha a entrega.", true); return;
+    }
+    payload.shipping_method = shipChosen;
+  }
   const btn = $("btn-pay");
   if (btn) { btn.disabled = true; btn.textContent = "Criando pedido..."; }
   try {
-    const created = await api("/api/orders/checkout", "POST", { items: cart, coupon_code: couponCode, payment_method: "pix" });
+    const created = await api("/api/orders/checkout", "POST", payload);
     cart = []; couponCode = ""; couponPreview = null;
     localStorage.removeItem("bv_coupon"); saveCart();
     renderCart();
@@ -651,14 +925,22 @@ async function openPixOrder(orderId) {
 }
 
 function statusLabel(s) {
-  return { pending: "Aguardando pagamento", paid: "Pago", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s] || s;
+  return { pending: "Aguardando pagamento", paid: "Pago — aguardando envio", shipped: "Enviado 🚚", delivered: "Entregue", canceled: "Cancelado", refunded: "Reembolsado" }[s] || s;
+}
+function shipMethodLabel(m) {
+  return { pac: "PAC Econômico", sedex: "SEDEX Expresso", transportadora: "Transportadora" }[m] || (m || "");
+}
+function fmtAddr(a) {
+  if (!a) return "";
+  const cep = a.cep ? String(a.cep).replace(/(\d{5})(\d{3})/, "$1-$2") : "";
+  return [a.street + (a.number ? ", " + a.number : ""), a.complement || "", a.district || "", (a.city || "") + "/" + (a.uf || ""), cep ? "CEP " + cep : ""].filter(Boolean).join(" - ");
 }
 
 /* ---------------- pedidos do cliente ---------------- */
 async function openOrders() {
   if (!ME) { requireLogin(() => openOrders()); return; }
   closeAll();
-  $("orders-box").innerHTML = `<div class="modal-head"><h2>📦 Meus pedidos</h2><button class="xbtn" onclick="closeAll()">✕</button></div><div class="modal-body">Carregando...</div>`;
+  $("orders-box").innerHTML = `<div class="modal-head"><h2>📦 Meus pedidos</h2><span style="display:flex;gap:8px"><button class="btn small" onclick="openAddresses()">🏠 Endereços</button><button class="xbtn" onclick="closeAll()">✕</button></span></div><div class="modal-body">Carregando...</div>`;
   $("modal-orders").classList.add("open");
   try {
     const r = await api("/api/orders/my");
@@ -667,7 +949,8 @@ async function openOrders() {
     body.innerHTML = r.orders.map((o) => `
       <div class="order-card">
         <div class="top"><b>${esc(o.code)}</b><span class="pill-status st-${esc(o.status)}">${esc(statusLabel(o.status))}</span></div>
-        <div style="color:var(--muted2);font-size:12.5px;margin:6px 0">${esc(o.created_at)} • ${esc(o.payment_method)} • Total <b style="color:#fff">${money(o.total_cents)}</b>${o.discount_cents ? ` (economizou ${money(o.discount_cents)})` : ""}</div>
+        <div style="color:var(--muted2);font-size:12.5px;margin:6px 0">${esc(o.created_at)} • ${o.payment_method === "pix" ? "💠 Pix manual" : esc(o.payment_method)} • Total <b style="color:#fff">${money(o.total_cents)}</b>${o.discount_cents ? ` (economizou ${money(o.discount_cents)})` : ""}</div>
+        ${o.address ? `<div style="color:var(--muted);font-size:12.5px;line-height:1.6;margin-bottom:6px">📍 ${esc(fmtAddr(o.address))}<br>🚚 ${esc(shipMethodLabel(o.shipping_method))} • ${o.shipping_cents ? money(o.shipping_cents) : "GRÁTIS"}${o.tracking_code ? ` • Rastreio: <b style="color:#fff">${esc(o.tracking_code)}</b>` : ""}</div>` : ""}
         ${o.items.map((it) => `
           <div style="border-top:1px solid var(--line);padding:10px 0">
             <div style="font-weight:700;font-size:14px">${esc(it.name)} <small style="color:var(--muted2)">x${it.qty}</small></div>
@@ -679,6 +962,30 @@ async function openOrders() {
         ${o.status === "pending" && o.payment_method !== "pix" ? `<button class="btn primary small" onclick="payExisting(${o.id})">Pagar agora</button>` : ""}
         ${o.delivery_note && o.status === "paid" ? `<p style="color:var(--amber);font-size:13px;margin-top:8px">⏳ ${esc(o.delivery_note)}</p>` : ""}
       </div>`).join("");
+  } catch (e) { toast(e.message, true); }
+}
+async function openAddresses() {
+  if (!ME) { requireLogin(() => openAddresses()); return; }
+  $("orders-box").innerHTML = `<div class="modal-head"><h2>🏠 Meus endereços</h2><button class="xbtn" onclick="closeAll()">✕</button></div><div class="modal-body">Carregando...</div>`;
+  $("modal-orders").classList.add("open");
+  try {
+    const r = await api("/api/addresses/my");
+    const body = $("orders-box").querySelector(".modal-body");
+    body.innerHTML = `
+      <p style="color:var(--muted);font-size:13.5px;margin-bottom:14px">Endereços salvos aparecem prontos no checkout. Para adicionar um novo, faça um pedido marcando “Salvar este endereço”.</p>
+      ${(r.addresses || []).map((a) => `
+        <div class="order-card" style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+          <div><b>${esc(a.label || "Casa")}</b><div style="color:var(--muted);font-size:13px;margin-top:3px">${esc(fmtAddr(a))}</div></div>
+          <button class="btn small danger" onclick="deleteAddress(${a.id})">Apagar</button>
+        </div>`).join("") || `<div class="empty">Nenhum endereço salvo ainda.</div>`}
+      <button class="btn ghost" onclick="openOrders()">← Voltar aos pedidos</button>`;
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteAddress(id) {
+  try {
+    await api("/api/addresses/" + id, "DELETE");
+    toast("Endereço apagado.");
+    openAddresses();
   } catch (e) { toast(e.message, true); }
 }
 async function payExisting(id) {
@@ -824,6 +1131,7 @@ function openText(kind) {
 /* ---------------- init ---------------- */
 $("search").addEventListener("input", () => { if (!document.getElementById("view-loja").classList.contains("active")) showView("loja"); renderProducts(); });
 loadCart();
+initFinder();
 loadBootstrap().then(async () => {
   await refreshMe();
   renderCart();

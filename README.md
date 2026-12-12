@@ -1,8 +1,15 @@
-# BLACKVAULT — loja de produtos digitais + painel admin
+# BLACKVAULT PARTS — loja de peças de moto e carro + painel admin
 
 Loja completa em tema **preto absoluto**, servidor **Python apenas com a
 biblioteca padrão** e banco **SQLite3** (`database.db`). Sem dependências:
 não precisa instalar nada além do Python 3.
+
+Especializada em **autopeças e peças de moto**: seletor **Minha garagem**
+(tipo/marca/modelo/ano com selo ✓/✗ de compatibilidade), busca por
+**SKU/OEM/marca**, ficha técnica com tabela de compatibilidade, condição e
+garantia — e checkout com **endereço de entrega + cálculo de frete**
+(PAC/SEDEX/transportadora por UF e peso, grátis acima do valor configurado),
+pedido com **rastreio** e fluxo Pix manual igual ao site anterior.
 
 ## Como rodar (local)
 
@@ -31,8 +38,15 @@ quem estiver na rede poderá abrir o painel (protegido por login).
 
 ## O que a loja faz
 
-- Vitrine dark com busca, filtros por categoria/tipo/plataforma, ordenação,
-  ofertas, favoritos (❤️) e fichas de produto com avaliação, estoque e entrega.
+- Vitrine dark com busca (nome/SKU/OEM/marca), filtros por categoria,
+  veículo (carro/moto), condição e plataforma, ordenação, ofertas, favoritos
+  (❤️) e ficha de peça com especificações, tabela de compatibilidade,
+  simulador de frete por CEP e selo "serve no seu veículo" pela garagem salva.
+- **Entrega física:** endereço salvo na conta ou preenchido no checkout,
+  frete recalculado no servidor (anti-adulteração), pedido com endereço+fita;
+  após confirmar o Pix o admin marca **enviado com rastreio** → cliente é
+  notificado → **entregue**. Produtos digitais (download/key) continuam
+  suportados para itens digitais/acessórios com entrega automática.
 - Carrinho lateral com cupom, checkout **somente com Pix manual**.
   **Pix é manual:** o cliente vê a chave Pix e o código do pedido, paga no
   banco dele e clica em *"Já fiz o Pix"*. O pedido fica **pendente** — nada é
