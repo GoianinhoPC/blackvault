@@ -11,7 +11,6 @@ ENV PYTHONUNBUFFERED=1 \
 
 RUN mkdir -p /data && useradd -m appuser && chown -R appuser:appuser /app /data
 USER appuser
-VOLUME ["/data"]
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
